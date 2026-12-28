@@ -1,0 +1,3033 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrbitLink JO — منظومة الرصد المداري الحقيقي (SGP4 + API حي)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/satellite.js/4.1.4/satellite.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+
+    :root {
+      --bg-deep: #050a14;
+      --bg-panel: #0c1425;
+      --bg-card: #111c33;
+      --border: #1e2d4a;
+      --accent: #38bdf8;
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-red: #f43f5e;
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #0e1a33 0%, #050a14 55%, #030710 100%);
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    .panel {
+      background: rgba(12, 20, 37, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(8px);
+    }
+
+    .stat-card {
+      background: rgba(17, 28, 51, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.14);
+      border-radius: 12px;
+      transition: border-color 0.2s ease;
+    }
+
+    .stat-card:hover { border-color: rgba(56, 189, 248, 0.4); }
+
+    .sat-btn {
+      border: 1px solid var(--border);
+      background: rgba(17, 28, 51, 0.7);
+      transition: all 0.2s ease;
+      min-width: 0;
+    }
+
+    .sat-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 0 20px rgba(56, 189, 248, 0.12);
+    }
+
+    .tab-btn {
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn.active {
+      color: #f8fafc;
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .filter-pill {
+      border: 1px solid #1e2d4a;
+      background: rgba(15, 23, 42, 0.75);
+      color: #94a3b8;
+      transition: all 0.15s ease;
+    }
+
+    .filter-pill.active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.18);
+      color: #e0f2fe;
+    }
+
+    .pulse-dot { animation: pulse-ring 1.8s infinite ease-out; }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    #world-map-container svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #world-map-container svg:active { cursor: grabbing; }
+
+    .signal-bar { transition: background-color 0.25s ease; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #070d1a; }
+    ::-webkit-scrollbar-thumb { background: #263859; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30">
+  <div id="toast-container" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-xs w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#050a14]/95 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+          <i data-lucide="satellite" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white">OrbitLink JO</h1>
+            <span id="live-source-pill" class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+              جاري الربط...
+            </span>
+            <span id="visibility-badge" class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              تحت الأفق
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate">منظومة رصد حقيقية (SGP4 / TLE) — <span id="header-station-name" class="text-sky-400 font-semibold">عمّان، الأردن</span></p>
+        </div>
+      </div>
+
+      <!-- Time & Live Refresh Controls -->
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px]">
+          <i data-lucide="clock" class="w-3 h-3 text-sky-400"></i>
+          <span id="sim-clock" class="mono text-sky-300 font-semibold">--:--:-- UTC</span>
+        </div>
+
+        <button id="btn-refresh-live" title="تحديث البيانات الحية الآن" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>تحديث حي</span>
+        </button>
+
+        <button id="btn-toggle-sim" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-[11px] font-bold transition">
+          <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+          <span>إيقاف</span>
+        </button>
+
+        <div class="flex items-center bg-slate-900/90 border border-slate-800 rounded-lg p-0.5" role="group" aria-label="سرعة المحاكاة">
+          <button data-speed="1" class="speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono bg-sky-500 text-slate-950">1x</button>
+          <button data-speed="10" class="speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono text-slate-400 hover:text-white">10x</button>
+          <button data-speed="60" class="speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono text-slate-400 hover:text-white">60x</button>
+          <button data-speed="300" class="speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono text-slate-400 hover:text-white">300x</button>
+        </div>
+
+        <button id="btn-reset-now" title="العودة للوقت الحقيقي الآن" class="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-7xl mx-auto px-3 sm:px-5 flex items-center gap-0.5 overflow-x-auto border-t border-slate-800/50">
+      <button data-tab="tracker" class="tab-btn active whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
+        <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+        الرصد الحي
+      </button>
+      <button data-tab="catalog" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
+        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+        الأسطول والمقارنة
+      </button>
+      <button data-tab="comms" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
+        <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+        الرادار وتخطيط الاتصال
+      </button>
+      <button data-tab="specs" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
+        <i data-lucide="database" class="w-3.5 h-3.5"></i>
+        TLE والمحطة الأرضية
+      </button>
+      <button data-tab="explore" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold text-amber-300">
+        <i data-lucide="search" class="w-3.5 h-3.5"></i>
+        خريطة الموقع المباشرة
+      </button>
+      <button data-tab="thermal" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold text-rose-300">
+        <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+        المختبر الحراري والتربة
+      </button>
+      <button data-tab="spectral" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold text-emerald-300">
+        <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+        تحليل الأطياف والمعادن
+      </button>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-5 py-3.5 space-y-3.5">
+    <!-- Live Telemetry Sources Status Strip -->
+    <section class="panel p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span class="inline-flex items-center gap-1.5">
+          <span id="dot-iss-api" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <strong class="text-slate-200">ISS Live API:</strong>
+          <span id="status-iss-api" class="text-slate-400">جاري الاتصال...</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span id="dot-celestrak" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <strong class="text-slate-200">CelesTrak TLE (SGP4):</strong>
+          <span id="status-celestrak" class="text-slate-400">جاري جلب المدارات...</span>
+        </span>
+      </div>
+      <span id="status-last-sync" class="mono text-slate-400 text-[10px]">آخر مزامنة: --</span>
+    </section>
+
+    <!-- Global Fleet KPI Strip -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-2">
+      <div class="panel p-3 flex items-center justify-between">
+        <div class="min-w-0">
+          <p class="text-[11px] text-slate-400">الأقمار قيد الرصد</p>
+          <p id="kpi-total-sats" class="mono text-lg sm:text-xl font-extrabold text-white mt-0.5">8</p>
+        </div>
+        <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/25 flex items-center justify-center shrink-0">
+          <i data-lucide="satellite" class="w-4 h-4 text-sky-400"></i>
+        </div>
+      </div>
+      <div class="panel p-3 flex items-center justify-between">
+        <div class="min-w-0">
+          <p class="text-[11px] text-slate-400">مرئية فوق محطتك الآن</p>
+          <p id="kpi-visible-now" class="mono text-lg sm:text-xl font-extrabold text-emerald-400 mt-0.5">0 / 8</p>
+        </div>
+        <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
+          <i data-lucide="eye" class="w-4 h-4 text-emerald-400"></i>
+        </div>
+      </div>
+      <div class="panel p-3 flex items-center justify-between">
+        <div class="min-w-0">
+          <p class="text-[11px] text-slate-400">محرك الحساب الحالي</p>
+          <p id="kpi-engine" class="mono text-xs sm:text-sm font-extrabold text-amber-300 mt-1">Keplerian</p>
+        </div>
+        <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
+          <i data-lucide="cpu" class="w-4 h-4 text-amber-400"></i>
+        </div>
+      </div>
+      <div class="panel p-3 flex items-center justify-between">
+        <div class="min-w-0">
+          <p class="text-[11px] text-slate-400">زمن وصول الإشارة</p>
+          <p id="kpi-latency" class="mono text-lg sm:text-xl font-extrabold text-purple-300 mt-0.5">-- ms</p>
+        </div>
+        <div class="w-8 h-8 rounded-lg bg-purple-500/15 border border-purple-500/25 flex items-center justify-center shrink-0">
+          <i data-lucide="zap" class="w-4 h-4 text-purple-400"></i>
+        </div>
+      </div>
+    </section>
+
+    <!-- Search & Orbit Filter Bar + Mobile-Friendly Satellite Strip -->
+    <section class="space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5" id="orbit-filters">
+          <button data-orbit="ALL" class="filter-pill active text-[11px] font-bold px-2.5 py-1 rounded-full">الكل</button>
+          <button data-orbit="LEO" class="filter-pill text-[11px] font-bold px-2.5 py-1 rounded-full">LEO</button>
+          <button data-orbit="MEO" class="filter-pill text-[11px] font-bold px-2.5 py-1 rounded-full">MEO</button>
+          <button data-orbit="GEO" class="filter-pill text-[11px] font-bold px-2.5 py-1 rounded-full">GEO</button>
+        </div>
+        <div class="relative w-full sm:w-64">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+          <input id="sat-search" type="text" placeholder="ابحث بالاسم أو رقم NORAD..." class="w-full bg-slate-900/90 border border-slate-700/80 rounded-lg pr-8 pl-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-sky-400 outline-none" />
+        </div>
+      </div>
+
+      <!-- Fixed mobile layout: 1 column on very narrow phones, 2 on sm, 4 on lg -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2" id="satellite-selector"></div>
+    </section>
+
+    <!-- TAB 1: TRACKER -->
+    <section id="tab-tracker" class="tab-panel space-y-4">
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <!-- Map Panel -->
+        <div class="panel xl:col-span-2 overflow-hidden flex flex-col">
+          <div class="px-3.5 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="map-sat-dot" class="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0"></span>
+              <h2 class="text-xs sm:text-sm font-bold text-white truncate">المسار والتغطية — <span id="map-sat-title" class="text-sky-400">ISS (ZARYA)</span></h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btn-show-all-sats" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 transition">
+                <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>عرض كل الأقمار</span>
+              </button>
+              <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                <button id="btn-proj-flat" class="px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">مسطحة</button>
+                <button id="btn-proj-globe" class="px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-400 hover:text-white border border-transparent">كرة ثلاثية</button>
+              </div>
+              <button id="btn-center-sat" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-200 transition">
+                <i data-lucide="crosshair" class="w-3.5 h-3.5 text-sky-400"></i>
+                تتبع
+              </button>
+            </div>
+          </div>
+
+          <div id="world-map-container" class="relative w-full h-[300px] sm:h-[420px] bg-[#040914] select-none">
+            <div id="map-loading" class="absolute top-2 left-2 bg-[#050a14]/88 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-300 pointer-events-none">
+              جاري تحميل الخريطة...
+            </div>
+            <div class="absolute bottom-2 right-2 bg-[#050a14]/90 border border-slate-800/90 rounded-lg px-2.5 py-1 text-[10px] flex flex-wrap items-center gap-2.5 pointer-events-none">
+              <span class="inline-flex items-center gap-1 text-slate-300"><span class="w-2 h-2 rounded-full bg-sky-400"></span>القمر</span>
+              <span class="inline-flex items-center gap-1 text-slate-300"><span class="w-2.5 h-0.5 bg-sky-400"></span>المسار القادم</span>
+              <span class="inline-flex items-center gap-1 text-slate-300"><span class="w-2 h-2 rounded-full border border-emerald-400 bg-emerald-400/20"></span>التغطية</span>
+              <span class="inline-flex items-center gap-1 text-slate-300"><span class="w-2 h-2 rounded-full bg-amber-400"></span>المحطة</span>
+            </div>
+            <div id="globe-hint" class="hidden absolute top-2 right-2 bg-[#050a14]/85 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-400 pointer-events-none">
+              اسحب لتدوير الكرة
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Telemetry Sidebar -->
+        <div class="panel p-4 flex flex-col justify-between gap-4">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <i data-lucide="activity" class="w-4 h-4 text-sky-400"></i>
+                القياسات اللحظية
+              </h3>
+              <span id="telemetry-norad" class="mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">NORAD 25544</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div class="stat-card p-2.5">
+                <p class="text-[11px] text-slate-400">خط العرض</p>
+                <p id="val-lat" class="mono text-base sm:text-lg font-bold text-white mt-0.5">--°</p>
+              </div>
+              <div class="stat-card p-2.5">
+                <p class="text-[11px] text-slate-400">خط الطول</p>
+                <p id="val-lng" class="mono text-base sm:text-lg font-bold text-white mt-0.5">--°</p>
+              </div>
+              <div class="stat-card p-2.5">
+                <p class="text-[11px] text-slate-400">الارتفاع المداري</p>
+                <p id="val-alt" class="mono text-base sm:text-lg font-bold text-sky-300 mt-0.5">-- كم</p>
+              </div>
+              <div class="stat-card p-2.5">
+                <p class="text-[11px] text-slate-400">السرعة المدارية</p>
+                <p id="val-vel" class="mono text-base sm:text-lg font-bold text-emerald-300 mt-0.5">-- كم/ث</p>
+              </div>
+              <div class="stat-card p-2.5">
+                <p class="text-[11px] text-slate-400">السمت (Az)</p>
+                <p id="val-az" class="mono text-base sm:text-lg font-bold text-amber-300 mt-0.5">--°</p>
+              </div>
+              <div class="stat-card p-2.5">
+                <p class="text-[11px] text-slate-400">الارتفاع (El)</p>
+                <p id="val-el" class="mono text-base sm:text-lg font-bold text-amber-300 mt-0.5">--°</p>
+              </div>
+              <div class="stat-card p-2.5 col-span-2 flex items-center justify-between gap-2">
+                <div>
+                  <p class="text-[11px] text-slate-400">المسافة المائلة (Range)</p>
+                  <p id="val-range" class="mono text-base font-bold text-white mt-0.5">-- كم</p>
+                </div>
+                <div class="text-left">
+                  <p class="text-[11px] text-slate-400">مصدر الموقع</p>
+                  <p id="val-source-tag" class="mono text-xs font-semibold text-emerald-300 mt-0.5">--</p>
+                </div>
+              </div>
+              <div class="stat-card p-2.5 col-span-2 flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-400">السرعة الشعاعية: <span id="val-rrate" class="mono text-purple-300 font-semibold">-- km/s</span></span>
+                <span id="val-sunlight" class="text-[11px] font-bold text-slate-300">--</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <i data-lucide="calendar-clock" class="w-4 h-4 text-emerald-400"></i>
+                العبور القادم فوق المحطة
+              </span>
+              <button data-goto-tab="comms" class="text-[11px] text-sky-400 hover:underline font-semibold">عرض الجدول</button>
+            </div>
+            <div id="next-pass-summary" class="text-xs text-slate-300 leading-relaxed">جاري حساب العبور...</div>
+            <button id="btn-jump-next-pass" class="w-full py-2 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-bold transition flex items-center justify-center gap-1.5">
+              <i data-lucide="fast-forward" class="w-3.5 h-3.5"></i>
+              الانتقال بالزمن لبداية العبور القادم
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Direct External Verification Links -->
+      <div class="panel p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="text-slate-300 font-semibold">مراجع التحقق الحي الخارجي للقمر المحدد:</span>
+        <div class="flex flex-wrap items-center gap-2" id="external-links-bar"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FLEET & COMPARISON -->
+    <section id="tab-catalog" class="tab-panel hidden space-y-4">
+      <div class="panel p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+              <i data-lucide="table" class="w-4 h-4 text-sky-400"></i>
+              جدول الرصد الشامل للأسطول (لحظياً)
+            </h2>
+            <p class="text-[11px] text-slate-400">المواقع المحسوبة بالبيانات الحية (API / SGP4) أو النموذج الاحتياطي عند انقطاع المصدر.</p>
+          </div>
+          <button id="btn-export-fleet-json" class="text-[11px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition inline-flex items-center gap-1.5">
+            <i data-lucide="file-json" class="w-3.5 h-3.5"></i>
+            تصدير JSON
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-right text-xs">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800 whitespace-nowrap">
+                <th class="py-2 px-3 font-semibold">القمر</th>
+                <th class="py-2 px-3 font-semibold">المدار</th>
+                <th class="py-2 px-3 font-semibold">المصدر</th>
+                <th class="py-2 px-3 font-semibold">العرض / الطول</th>
+                <th class="py-2 px-3 font-semibold">الارتفاع</th>
+                <th class="py-2 px-3 font-semibold">السرعة</th>
+                <th class="py-2 px-3 font-semibold">الارتفاع (El°)</th>
+                <th class="py-2 px-3 font-semibold">المسافة</th>
+                <th class="py-2 px-3 font-semibold">الحالة</th>
+                <th class="py-2 px-3 font-semibold">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="fleet-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="panel p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-sky-400"></i>
+            مقارنة الارتفاع المداري (مقياس لوغاريتمي)
+          </h3>
+          <div id="chart-altitude" class="space-y-2.5"></div>
+        </div>
+        <div class="panel p-4 space-y-3">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="gauge" class="w-4 h-4 text-emerald-400"></i>
+            مقارنة السرعة المدارية (كم/ث)
+          </h3>
+          <div id="chart-velocity" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RADAR & REAL RADIO PLANNING -->
+    <section id="tab-comms" class="tab-panel hidden space-y-4">
+      <!-- Honest Hardware Note -->
+      <div class="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-950/35 border border-amber-500/30 text-xs text-amber-100/90">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i>
+        <p>
+          أرقام <strong>زاوية السمت والارتفاع وترددات دوبلر وموازنة الوصلة (FSPL)</strong> أدناه حقيقية ومفيدة مباشرة لضبط جهاز الراديو (VHF/UHF) أو هوائي Yagi أو مستقبل SDR أثناء العبور. البث اللاسلكي نفسه يتطلب عتاد راديو خارجي ولا يتم من متصفح الهاتف مباشرة.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Polar Sky Radar -->
+        <div class="panel p-4 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between border-b border-slate-800 pb-2.5 mb-3">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="radar" class="w-4 h-4 text-emerald-400"></i>
+              الرادار السماوي
+            </h2>
+            <span id="radar-status" class="text-[11px] font-bold text-slate-400">خارج المدى</span>
+          </div>
+          <div class="relative w-full max-w-[280px] aspect-square flex items-center justify-center">
+            <canvas id="sky-radar-canvas" width="320" height="320" class="w-full h-full"></canvas>
+          </div>
+          <div class="w-full grid grid-cols-3 gap-2 mt-3 text-center text-[11px]">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg py-2">
+              <div class="text-slate-400">السمت</div>
+              <div id="radar-az" class="mono font-bold text-white mt-0.5">--°</div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg py-2">
+              <div class="text-slate-400">الارتفاع</div>
+              <div id="radar-el" class="mono font-bold text-amber-300 mt-0.5">--°</div>
+            </div>
+            <div class="bg-slate-900/80 border border-slate-800 rounded-lg py-2">
+              <div class="text-slate-400">الحد الأدنى</div>
+              <div id="radar-min-el" class="mono font-bold text-sky-300 mt-0.5">10°</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Doppler & Planning Console -->
+        <div class="panel p-4 lg:col-span-2 flex flex-col gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="radio-tower" class="w-4 h-4 text-sky-400"></i>
+              حاسبة الترددات الحية وإزاحة دوبلر
+            </h2>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] text-slate-400">تقدير الإشارة:</span>
+              <span id="snr-readout" class="mono text-xs font-bold text-slate-300">-- dB</span>
+              <div class="flex items-end gap-0.5 h-4" id="signal-bars">
+                <div class="signal-bar w-1.5 h-1.5 rounded-sm bg-slate-700"></div>
+                <div class="signal-bar w-1.5 h-2 rounded-sm bg-slate-700"></div>
+                <div class="signal-bar w-1.5 h-2.5 rounded-sm bg-slate-700"></div>
+                <div class="signal-bar w-1.5 h-3.5 rounded-sm bg-slate-700"></div>
+                <div class="signal-bar w-1.5 h-4 rounded-sm bg-slate-700"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="stat-card p-3 space-y-1 border-sky-500/25">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-sky-300 font-bold">التنزيل (Downlink)</span>
+                <span id="dl-nominal" class="mono text-[10px] text-slate-400">--</span>
+              </div>
+              <div id="dl-doppler" class="mono text-lg font-bold text-white">-- MHz</div>
+              <div class="text-[11px] text-slate-400">الإزاحة: <span id="dl-shift" class="mono text-sky-300 font-semibold">-- kHz</span></div>
+            </div>
+
+            <div class="stat-card p-3 space-y-1 border-emerald-500/25">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-emerald-300 font-bold">الرفع (Uplink)</span>
+                <span id="ul-nominal" class="mono text-[10px] text-slate-400">--</span>
+              </div>
+              <div id="ul-doppler" class="mono text-lg font-bold text-white">-- MHz</div>
+              <div class="text-[11px] text-slate-400">الإزاحة: <span id="ul-shift" class="mono text-emerald-300 font-semibold">-- kHz</span></div>
+            </div>
+
+            <div class="stat-card p-3 space-y-1 border-purple-500/25">
+              <div class="text-[11px] text-purple-300 font-bold">موازنة الوصلة (FSPL)</div>
+              <div id="fspl-readout" class="mono text-lg font-bold text-white">-- dB</div>
+              <div class="text-[11px] text-slate-400">زمن الوصول: <span id="latency-readout" class="mono text-purple-300 font-semibold">-- ms</span></div>
+            </div>
+          </div>
+
+          <!-- Operator Observation Log -->
+          <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3.5 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select id="radio-mode" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:border-sky-400 outline-none">
+                <option value="USB/LSB">USB/LSB</option>
+                <option value="FM">FM</option>
+                <option value="CW">CW</option>
+                <option value="APRS">APRS</option>
+                <option value="VISUAL">رصد بصري</option>
+              </select>
+              <input id="radio-callsign" type="text" value="JY1-OBS" maxlength="16" placeholder="نداء المحطة" class="mono bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:border-sky-400 outline-none" />
+              <select id="radio-power" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:border-sky-400 outline-none">
+                <option value="RX-Only" selected>استقبال فقط (SDR/HT)</option>
+                <option value="5W">5 واط (يدوي)</option>
+                <option value="25W">25 واط (ثابت)</option>
+              </select>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="radio-message" type="text" placeholder="سجّل ملاحظة رصد أو استماع (مثال: سمعت إشارة واضحة فوق 40°)" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 outline-none" />
+              <button id="btn-send-tx" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition inline-flex items-center justify-center gap-1.5 shrink-0">
+                <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+                توثيق الرصد
+              </button>
+              <button id="btn-req-telemetry" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs transition inline-flex items-center justify-center gap-1.5 shrink-0">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                نسخ تردد دوبلر
+              </button>
+            </div>
+          </div>
+
+          <!-- Log -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold text-slate-300">سجل الرصد والملاحظات الميدانية (محفوظ على جهازك)</h3>
+              <div class="flex items-center gap-2">
+                <button id="btn-export-csv" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition inline-flex items-center gap-1">
+                  <i data-lucide="file-spreadsheet" class="w-3 h-3"></i>
+                  CSV
+                </button>
+                <button id="btn-clear-log" class="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 border border-slate-700 transition">مسح</button>
+              </div>
+            </div>
+            <div id="comms-log" class="h-36 overflow-y-auto rounded-xl bg-[#040914] border border-slate-800 p-3 space-y-1.5 mono text-[11px]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Elevation Profile -->
+      <div class="panel p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4 text-sky-400"></i>
+            منحنى زاوية الارتفاع للعبور القادم
+          </h3>
+          <span id="profile-subtitle" class="text-[11px] text-slate-400">يُعرض عند وجود عبور متوقع</span>
+        </div>
+        <div class="w-full h-36 bg-[#040914] border border-slate-800 rounded-xl overflow-hidden">
+          <canvas id="pass-profile-canvas" width="900" height="160" class="w-full h-full"></canvas>
+        </div>
+      </div>
+
+      <!-- Passes Table -->
+      <div class="panel p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="orbit" class="w-4 h-4 text-amber-400"></i>
+            مواعيد العبور القادمة خلال 12 ساعة
+          </h2>
+          <span class="text-[11px] text-slate-400">الحد الأدنى: <span id="passes-min-el" class="mono text-sky-300">10°</span></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-right text-xs">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800 whitespace-nowrap">
+                <th class="py-2 px-3 font-semibold">#</th>
+                <th class="py-2 px-3 font-semibold">بداية الظهور (AOS)</th>
+                <th class="py-2 px-3 font-semibold">أعلى ارتفاع</th>
+                <th class="py-2 px-3 font-semibold">نهاية الظهور (LOS)</th>
+                <th class="py-2 px-3 font-semibold">المدة</th>
+                <th class="py-2 px-3 font-semibold">الجودة</th>
+                <th class="py-2 px-3 font-semibold">إجراء</th>
+              </tr>
+            </thead>
+            <tbody id="passes-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TLE IMPORTER, SPECS & GROUND STATION -->
+    <section id="tab-specs" class="tab-panel hidden grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- Satellite Specs Card -->
+      <div class="panel p-5 space-y-4">
+        <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="spec-name" class="text-lg font-extrabold text-white">--</h2>
+              <span id="spec-orbit-badge" class="mono text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">LEO</span>
+            </div>
+            <p id="spec-operator" class="text-xs text-slate-400 mt-0.5">--</p>
+          </div>
+          <span id="spec-norad" class="mono text-xs px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30">NORAD --</span>
+        </div>
+
+        <p id="spec-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed"></p>
+
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="stat-card p-3">
+            <span class="text-slate-400">الارتفاع المداري</span>
+            <p id="spec-altitude" class="mono font-bold text-white mt-1">--</p>
+          </div>
+          <div class="stat-card p-3">
+            <span class="text-slate-400">الميل المداري</span>
+            <p id="spec-inclination" class="mono font-bold text-white mt-1">--</p>
+          </div>
+          <div class="stat-card p-3">
+            <span class="text-slate-400">الفترة المدارية</span>
+            <p id="spec-period" class="mono font-bold text-white mt-1">--</p>
+          </div>
+          <div class="stat-card p-3">
+            <span class="text-slate-400">تاريخ الإطلاق / الحالة</span>
+            <p id="spec-launch" class="font-bold text-emerald-300 mt-1">--</p>
+          </div>
+          <div class="stat-card p-3">
+            <span class="text-slate-400">فئة المهمة</span>
+            <p id="spec-category" class="font-bold text-sky-300 mt-1">--</p>
+          </div>
+          <div class="stat-card p-3">
+            <span class="text-slate-400">عمر بيانات TLE</span>
+            <p id="spec-tle-epoch" class="mono font-bold text-slate-100 mt-1">--</p>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-4 space-y-2 text-xs">
+          <h3 class="font-bold text-sky-300 flex items-center gap-1.5">
+            <i data-lucide="waves" class="w-4 h-4"></i>
+            ترددات الاتصال الموثقة
+          </h3>
+          <div class="flex justify-between gap-2 border-b border-slate-800/70 pb-1.5">
+            <span class="text-slate-400">الرفع (Uplink)</span>
+            <span id="spec-uplink" class="mono text-emerald-300 font-semibold text-left">--</span>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-slate-800/70 pb-1.5">
+            <span class="text-slate-400">التنزيل (Downlink)</span>
+            <span id="spec-downlink" class="mono text-sky-300 font-semibold text-left">--</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-400">المنارة / ملاحظات</span>
+            <span id="spec-beacon" class="text-slate-200 text-left">--</span>
+          </div>
+        </div>
+
+        <!-- Custom Real TLE Importer -->
+        <div class="rounded-xl bg-slate-900/90 border border-sky-500/25 p-4 space-y-2.5">
+          <h3 class="text-xs font-bold text-white flex items-center gap-1.5">
+            <i data-lucide="file-code-2" class="w-4 h-4 text-sky-400"></i>
+            استيراد بيانات TLE حقيقية لأي قمر صناعي (SGP4)
+          </h3>
+          <p class="text-[11px] text-slate-400">الصق 3 أسطر TLE من موقع CelesTrak أو N2YO لإضافتها فوراً وتتبعها بدقة SGP4.</p>
+          <textarea id="tle-import-text" rows="3" placeholder="ISS (ZARYA)&#10;1 25544U 98067A   ...&#10;2 25544  51.6416 ..." class="w-full mono bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-[11px] text-sky-200 placeholder-slate-600 focus:border-sky-400 outline-none"></textarea>
+          <button id="btn-import-tle" class="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition inline-flex items-center justify-center gap-1.5">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            تفعيل التتبع عبر SGP4 لهذا الـ TLE
+          </button>
+        </div>
+      </div>
+
+      <!-- Ground Station Editor -->
+      <div class="panel p-5 space-y-4">
+        <div class="border-b border-slate-800 pb-3">
+          <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+            <i data-lucide="map-pin" class="w-5 h-5 text-amber-400"></i>
+            إعدادات المحطة الأرضية (موقعك)
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">حدد موقعك الحقيقي عبر GPS أو اختر مدينة لحساب مواعيد العبور الحقيقية فوقك.</p>
+        </div>
+
+        <button id="btn-use-gps" type="button" class="w-full py-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-xs transition inline-flex items-center justify-center gap-2">
+          <i data-lucide="locate-fixed" class="w-4 h-4"></i>
+          تحديد موقعي الحالي تلقائياً (GPS)
+        </button>
+
+        <div class="space-y-1.5">
+          <label class="text-xs text-slate-400 font-semibold">مدن عربية سريعة</label>
+          <div class="flex flex-wrap gap-2" id="city-presets"></div>
+        </div>
+
+        <form id="station-form" class="space-y-3 pt-1">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">اسم المحطة / المدينة</label>
+            <input id="input-st-name" type="text" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-sky-400 outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">خط العرض</label>
+              <input id="input-st-lat" type="number" step="0.0001" min="-90" max="90" required class="w-full mono bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-sky-400 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">خط الطول</label>
+              <input id="input-st-lng" type="number" step="0.0001" min="-180" max="180" required class="w-full mono bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:border-sky-400 outline-none" />
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs text-slate-300">الحد الأدنى لزاوية الارتفاع للرصد</label>
+              <span id="min-el-label" class="mono text-xs text-sky-400 font-bold">10°</span>
+            </div>
+            <input id="input-st-min-el" type="range" min="0" max="45" value="10" class="w-full accent-sky-400" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition inline-flex items-center justify-center gap-1.5">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            حفظ وتحديث الحسابات المدارية
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 5: REAL SATELLITE LOCATION VIEWER & OVERHEAD RADAR -->
+    <section id="tab-explore" class="tab-panel hidden space-y-4">
+      <div class="panel p-4 sm:p-5 space-y-3 border border-sky-500/30">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">خريطة الموقع بصور الأقمار الصناعية والأقمار فوقه الآن</h2>
+            <p class="text-xs text-slate-400 mt-0.5">ابحث عن أي مدينة أو منطقة بالعربي أو الإنجليزي لفتح صور الأقمار عالية الدقة مباشرة ومعرفة الأقمار التي تمر فوقها الآن.</p>
+          </div>
+          <button id="loc-set-gs-btn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
+            تعيين كمحطتي
+          </button>
+        </div>
+
+        <form id="exp-search-form" class="flex flex-col sm:flex-row gap-2">
+          <input id="exp-search-input" type="text" placeholder="اكتب اسم مكان أو إحداثيات (مثال: السلط، وادي رم، العقبة، عمّان، أو 32.04, 35.73)" class="flex-1 bg-slate-950/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky-400" />
+          <button type="submit" class="px-5 py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs sm:text-sm shrink-0">
+            عرض الموقع
+          </button>
+        </form>
+
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-sky-200 hover:border-sky-400" data-name="السلط، الأردن" data-lat="32.0392" data-lon="35.7272">السلط</button>
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-sky-200 hover:border-sky-400" data-name="عمّان، الأردن" data-lat="31.9552" data-lon="35.9450">عمّان</button>
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-sky-200 hover:border-sky-400" data-name="إربد، الأردن" data-lat="32.5568" data-lon="35.8469">إربد</button>
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-amber-200 hover:border-amber-400" data-name="وادي رم، الأردن" data-lat="29.5765" data-lon="35.4194">وادي رم</button>
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-emerald-200 hover:border-emerald-400" data-name="البحر الميت" data-lat="31.5590" data-lon="35.4732">البحر الميت</button>
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-sky-200 hover:border-sky-400" data-name="العقبة، الأردن" data-lat="29.5321" data-lon="35.0063">العقبة</button>
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-indigo-200 hover:border-indigo-400" data-name="الرياض، السعودية" data-lat="24.7136" data-lon="46.6753">الرياض</button>
+          <button type="button" class="loc-chip px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-700 text-indigo-200 hover:border-indigo-400" data-name="القاهرة، مصر" data-lat="30.0444" data-lon="31.2357">القاهرة</button>
+        </div>
+
+        <div id="loc-candidates" class="flex flex-wrap gap-1.5"></div>
+        <div id="exp-status" class="text-[11px] font-semibold text-emerald-300"></div>
+      </div>
+
+      <!-- LIVE HIGH-RES SATELLITE IMAGERY VIEWER (Esri World Imagery Tiles) -->
+      <div class="panel p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h3 id="loc-title" class="text-sm sm:text-base font-extrabold text-white truncate">السلط، الأردن</h3>
+            <p id="loc-coords" class="mono text-[11px] text-sky-300">32.0392° N, 35.7272° E • Zoom 14</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="loc-zoom-out" type="button" class="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-extrabold text-lg">−</button>
+            <button id="loc-zoom-in" type="button" class="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-extrabold text-lg">+</button>
+            <button id="loc-gps-btn" type="button" class="px-3 h-9 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-bold">موقعي</button>
+          </div>
+        </div>
+
+        <!-- Real 3x3 slippy satellite tile grid -->
+        <div class="relative w-full overflow-hidden rounded-xl border border-sky-500/30 bg-slate-950" style="height:320px;">
+          <div id="sat-tile-grid" class="grid grid-cols-3 w-full h-full" style="gap:0;"></div>
+          <!-- Center Crosshair -->
+          <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div class="relative w-12 h-12">
+              <div class="absolute inset-0 rounded-full border-2 border-amber-400/90 shadow-lg"></div>
+              <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-amber-400/80 -translate-x-1/2"></div>
+              <div class="absolute top-1/2 left-0 right-0 h-0.5 bg-amber-400/80 -translate-y-1/2"></div>
+              <div class="absolute left-1/2 top-1/2 w-2.5 h-2.5 rounded-full bg-rose-500 border border-white -translate-x-1/2 -translate-y-1/2"></div>
+            </div>
+          </div>
+          <div class="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-950/80 border border-slate-700 text-[10px] text-slate-300">
+            Esri World Imagery (صور أقمار حقيقية)
+          </div>
+        </div>
+
+        <!-- Directional pan controls for easy phone use -->
+        <div class="flex items-center justify-center gap-2 text-xs">
+          <button id="loc-pan-n" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold">شمال ▲</button>
+          <button id="loc-pan-s" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold">جنوب ▼</button>
+          <button id="loc-pan-e" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold">شرق ◄</button>
+          <button id="loc-pan-w" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold">غرب ►</button>
+        </div>
+
+        <p class="text-[11px] text-amber-200/90 leading-relaxed">
+          ملاحظة صريحة: لا يوجد بث فيديو مباشر (CCTV) عام من الأقمار الصناعية لشوارع محددة؛ هذه صور أقمار صناعية حقيقية عالية الدقة محدّثة دورياً، مع مواقع الأقمار الحية فوق المكان الآن بالأسفل.
+        </p>
+
+        <!-- Exact-Coordinate External Portals -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <a id="loc-link-gmaps" href="#" target="_blank" rel="noopener" class="stat-card p-3 hover:border-emerald-400/60 transition block">
+            <div class="font-extrabold text-emerald-300">خرائط جوجل (قمر صناعي)</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">يفتح على نفس هذا الموقع مباشرة بأعلى دقة متوفرة.</div>
+          </a>
+          <a id="loc-link-copernicus" href="#" target="_blank" rel="noopener" class="stat-card p-3 hover:border-sky-400/60 transition block">
+            <div class="font-extrabold text-sky-300">Copernicus (Sentinel-2)</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">صور متعددة الأطياف الحديثة لنفس الإحداثية.</div>
+          </a>
+          <a id="loc-link-nasa" href="#" target="_blank" rel="noopener" class="stat-card p-3 hover:border-amber-400/60 transition block">
+            <div class="font-extrabold text-amber-300">NASA Worldview</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">صورة القمر الصناعي اليومية فوق هذه المنطقة.</div>
+          </a>
+        </div>
+      </div>
+
+      <!-- LIVE SATELLITES ABOVE THIS LOCATION RIGHT NOW -->
+      <div class="panel p-4 space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <h3 class="text-sm font-extrabold text-sky-300">الأقمار الصناعية فوق هذا الموقع الآن</h3>
+          <button id="exp-refresh-btn" type="button" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[11px] font-bold">
+            تحديث الأقمار
+          </button>
+        </div>
+        <div id="loc-overhead-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300"></div>
+      </div>
+    </section>
+
+
+    <!-- TAB 6: REAL THERMAL, MULTI-DEPTH SOIL & FIELD SURVEY LOGGER -->
+    <section id="tab-thermal" class="tab-panel hidden space-y-4">
+      <div class="panel p-4 sm:p-5 space-y-3 border border-rose-500/25">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">المختبر الحراري ورطوبة التربة (بيانات حقيقية حيّة)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">يسحب حرارة السطح والتربة على أعماق متعددة (0 إلى 54 سم) مع شبكة 3×3 لحساب الشذوذ الحراري الحقيقي.</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="thm-fetch-btn" type="button" class="px-3.5 py-2 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-extrabold text-xs">
+              جلب البيانات الآن
+            </button>
+            <button id="thm-save-point-btn" type="button" class="px-3 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold text-xs">
+              + حفظ في السجل
+            </button>
+          </div>
+        </div>
+        <div id="thm-loc-label" class="text-xs font-bold text-sky-300">الموقع الحالي: السلط، الأردن (32.0392° N, 35.7272° E)</div>
+        <div id="thm-status" class="text-[11px] text-slate-400">اضغط «جلب البيانات الآن» لقراءة طبقات الحرارة والرطوبة من Open-Meteo (يأخذ الموقع المختار من تبويب خريطة الموقع).</div>
+      </div>
+
+      <!-- Multi-depth KPIs -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+        <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">حرارة الهواء (2م)</div><div id="thm-air" class="mono text-base font-bold text-white mt-0.5">--</div></div>
+        <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">سطح التربة (0 سم)</div><div id="thm-s0" class="mono text-base font-bold text-rose-300 mt-0.5">--</div></div>
+        <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">عمق 6 سم</div><div id="thm-s6" class="mono text-base font-bold text-amber-300 mt-0.5">--</div></div>
+        <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">عمق 18 سم</div><div id="thm-s18" class="mono text-base font-bold text-orange-300 mt-0.5">--</div></div>
+        <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">عمق 54 سم</div><div id="thm-s54" class="mono text-base font-bold text-sky-300 mt-0.5">--</div></div>
+        <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">الإشعاع الشمسي</div><div id="thm-rad" class="mono text-base font-bold text-yellow-300 mt-0.5">--</div></div>
+      </div>
+
+      <!-- Soil Moisture & Thermal Anomaly Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="panel p-4 space-y-3">
+          <h3 class="text-sm font-extrabold text-white border-b border-slate-800 pb-2">خريطة الشذوذ الحراري الإقليمية (شبكة 3×3)</h3>
+          <p class="text-[11px] text-slate-400">تقارن درجة حرارة سطح التربة عند مركز موقعك مع 8 نقاط مجاورة (±0.06° ≈ 6 كم) لحساب الفرق الحراري Δ°C.</p>
+          <div id="thm-grid" class="grid grid-cols-3 gap-2"></div>
+          <div id="thm-anomaly-summary" class="text-xs font-bold text-amber-200"></div>
+        </div>
+
+        <div class="panel p-4 space-y-3">
+          <h3 class="text-sm font-extrabold text-white border-b border-slate-800 pb-2">رطوبة التربة والغلاف الجوي</h3>
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">رطوبة التربة (0–1 سم)</div><div id="thm-m0" class="mono text-sm font-bold text-emerald-300 mt-1">--</div></div>
+            <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">رطوبة التربة (3–9 سم)</div><div id="thm-m3" class="mono text-sm font-bold text-emerald-300 mt-1">--</div></div>
+            <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">رطوبة التربة (9–27 سم)</div><div id="thm-m9" class="mono text-sm font-bold text-sky-300 mt-1">--</div></div>
+            <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">الغطاء السحابي</div><div id="thm-cloud" class="mono text-sm font-bold text-slate-200 mt-1">--</div></div>
+            <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">الرطوبة النسبية</div><div id="thm-hum" class="mono text-sm font-bold text-sky-200 mt-1">--</div></div>
+            <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">الضغط السطحي</div><div id="thm-pres" class="mono text-sm font-bold text-slate-200 mt-1">--</div></div>
+          </div>
+          <p class="text-[10px] text-amber-200/90 leading-relaxed">ملاحظة علمية: هذه قراءات نماذج إعادة التحليل والأقمار الصناعية للسطح والتربة (دقة ~9–11 كم)، وليست كاميرا حفر أو أشعة تحت الأرض.</p>
+        </div>
+      </div>
+
+      <!-- Field Survey Logger & CSV Export -->
+      <div class="panel p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          <h3 class="text-sm font-extrabold text-emerald-300">سجل المسح الميداني الموثق (محفوظ على هاتفك)</h3>
+          <div class="flex gap-2">
+            <button id="thm-export-csv" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[11px] font-bold">تصدير CSV</button>
+            <button id="thm-clear-log" type="button" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/30 text-rose-200 text-[11px] font-bold">مسح</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-right text-xs min-w-[560px]">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800">
+                <th class="py-1.5 px-2">الوقت</th>
+                <th class="py-1.5 px-2">الموقع</th>
+                <th class="py-1.5 px-2">الإحداثيات</th>
+                <th class="py-1.5 px-2">سطح 0سم</th>
+                <th class="py-1.5 px-2">عمق 54سم</th>
+                <th class="py-1.5 px-2">رطوبة</th>
+                <th class="py-1.5 px-2">فرق Δ°C</th>
+              </tr>
+            </thead>
+            <tbody id="thm-log-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: SPECTRAL & MINERAL IMAGE ANALYZER -->
+    <section id="tab-spectral" class="tab-panel hidden space-y-4">
+      <div class="panel p-4 sm:p-5 space-y-3 border border-emerald-500/25">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">مختبر تحليل صور الأقمار الصناعية والمعادن (Spectral Lab)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">ارفع أي صورة قمر صناعي (من Copernicus أو Google Earth أو لقطة شاشة) ليحسب المتصفح فوراً مؤشرات أكاسيد الحديد، الرطوبة/النبات، والسطوع الصخري على كل بكسل.</p>
+          </div>
+          <label class="cursor-pointer px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0">
+            رفع صورة للتحليل
+            <input id="spc-file-input" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950" data-mode="rgb">الألوان الأصلية (RGB)</button>
+          <button type="button" class="spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 text-rose-200" data-mode="iron">أكاسيد الحديد (R−B)/(R+B)</button>
+          <button type="button" class="spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 text-emerald-200" data-mode="vari">نبات / رطوبة (G−R)/(G+R)</button>
+          <button type="button" class="spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 text-amber-200" data-mode="albedo">سطوع الصخور والتربة</button>
+          <button type="button" class="spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 text-fuchsia-200" data-mode="ironbow">خريطة ألوان حرارية (Ironbow)</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+          <label class="text-slate-300 font-bold">حد إبراز المناطق الشاذة: <span id="spc-thresh-val" class="mono text-amber-300">65%</span></label>
+          <input id="spc-thresh" type="range" min="10" max="95" value="65" class="flex-1 max-w-xs accent-amber-400" />
+          <button id="spc-download-btn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-bold">حفظ الصورة المحلّلة PNG</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="panel p-3 lg:col-span-2">
+          <div class="rounded-xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center min-h-[260px]">
+            <canvas id="spc-canvas" class="max-w-full h-auto block"></canvas>
+          </div>
+          <p id="spc-empty-hint" class="text-center text-xs text-slate-400 mt-2">تم توليد مشهد تجريبي أو يمكنك الضغط على «رفع صورة للتحليل» لاختيار لقطة قمر صناعي من هاتفك.</p>
+        </div>
+
+        <div class="panel p-4 space-y-3 text-xs">
+          <h3 class="text-sm font-extrabold text-white border-b border-slate-800 pb-2">إحصائيات التحليل الطيفي</h3>
+          <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">المؤشر النشط</div><div id="spc-stat-mode" class="font-bold text-sky-300 mt-0.5">الألوان الأصلية (RGB)</div></div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="stat-card p-2.5"><div class="text-slate-400 text-[10px]">المتوسط</div><div id="spc-stat-avg" class="mono font-bold text-white mt-0.5">--</div></div>
+            <div class="stat-card p-2.5"><div class="text-slate-400 text-[10px]">الأعلى</div><div id="spc-stat-max" class="mono font-bold text-amber-300 mt-0.5">--</div></div>
+          </div>
+          <div class="stat-card p-3"><div class="text-slate-400 text-[10px]">نسبة البكسلات فوق حد الشذوذ</div><div id="spc-stat-pct" class="mono text-base font-extrabold text-emerald-300 mt-0.5">--</div></div>
+          <p class="text-[10px] text-amber-200/90 leading-relaxed">ملاحظة علمية صريحة: تحليل صور RGB يعطي مؤشرات تقريبية لسطح التربة والصخور (تباين الألوان الحمراء/الخضراء/السطوع). للتحليل الجيولوجي المخبري الحقيقي بنطاقات SWIR يُنصح بتحميل نطاقات Sentinel-2 الخام من Copernicus Browser.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // Constants & Real-World Satellite Fleet
+    // =========================================================================
+    const EARTH_RADIUS_KM = 6371.0;
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const SPEED_OF_LIGHT_KMS = 299792.458;
+    const EARTH_ROT_DEG_PER_SEC = 360.0 / 86164.0905;
+    const CELESTRAK_CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours per CelesTrak policy
+
+    let SATELLITES = [
+      {
+        id: 'iss', name: 'ISS (ZARYA)', shortName: 'محطة الفضاء الدولية', orbit: 'LEO', category: 'محطة فضائية',
+        norad: 25544, color: '#10b981', altitudeKm: 417, altitudeRange: '412–421 كم', inclinationDeg: 51.6,
+        periodMin: 92.9, velocityKms: 7.66, raan0Deg: 142, meanAnomaly0Deg: 35, isGeo: false,
+        uplinkMhz: 145.990, downlinkMhz: 437.800,
+        uplinkLabel: '145.990 MHz (FM, نغمة 67.0 Hz)', downlinkLabel: '437.800 MHz (FM) • 145.800 MHz صوت',
+        beaconLabel: 'APRS: 437.825 / 145.825 MHz', defaultMode: 'FM', hasRadio: true,
+        operator: 'NASA / Roscosmos / ESA / JAXA / CSA', launchStatus: 'أُطلقت 1998-11-20 • نشطة',
+        description: 'أكبر محطة فضائية في مدار الأرض المنخفض، مربوطة مباشرة بواجهة api.wheretheiss.at الحية وبيانات CelesTrak SGP4.'
+      },
+      {
+        id: 'jo97', name: 'JO-97 (JY1Sat)', shortName: 'القمر الأردني', orbit: 'LEO', category: 'اتصالات وهواة',
+        norad: 43803, color: '#38bdf8', altitudeKm: 451, altitudeRange: '444–457 كم', inclinationDeg: 97.4,
+        periodMin: 93.5, velocityKms: 7.64, raan0Deg: 28, meanAnomaly0Deg: 112, isGeo: false,
+        uplinkMhz: 435.110, downlinkMhz: 145.865,
+        uplinkLabel: '435.100–435.120 MHz (LSB/CW)', downlinkLabel: '145.855–145.875 MHz (USB/CW عاكس)',
+        beaconLabel: '145.840 MHz BPSK 1k2 (متوقفة منذ مايو 2021)', defaultMode: 'USB/LSB', hasRadio: true,
+        operator: 'مبادرة مسار / جامعة العلوم والتكنولوجيا الأردنية (مؤسسة ولي العهد)', launchStatus: 'نشط للاتصال الخطي (SSB/CW)',
+        description: 'أول قمر صناعي أردني سُمّي تيمناً بالملك الراحل الحسين بن طلال (JY1). يُحسب مداره الحقيقي عبر محرك SGP4 فور تحميل TLE من CelesTrak.'
+      },
+      {
+        id: 'tiangong', name: 'Tiangong (CSS)', shortName: 'المحطة الصينية', orbit: 'LEO', category: 'محطة فضائية',
+        norad: 48274, color: '#fb7185', altitudeKm: 389, altitudeRange: '386–392 كم', inclinationDeg: 41.47,
+        periodMin: 92.3, velocityKms: 7.67, raan0Deg: 78, meanAnomaly0Deg: 265, isGeo: false,
+        uplinkMhz: null, downlinkMhz: null,
+        uplinkLabel: 'روابط ترحيل Tianlian II', downlinkLabel: 'رصد بصري (القدر الظاهري ~ -2)',
+        beaconLabel: 'Tianhe / Wentian / Mengtian', defaultMode: 'VISUAL', hasRadio: false,
+        operator: 'وكالة الفضاء المأهولة الصينية (CMSA)', launchStatus: 'أُطلقت 2021-04-29 • مأهولة',
+        description: 'المحطة الفضائية الصينية المدارية، تُعد ثاني ألمع جسم اصطناعي في سماء الليل بعد محطة الفضاء الدولية.'
+      },
+      {
+        id: 'so50', name: 'SO-50 (SAUDISAT 1C)', shortName: 'سعودي سات 1C', orbit: 'LEO', category: 'اتصالات وهواة',
+        norad: 27607, color: '#f59e0b', altitudeKm: 619, altitudeRange: '571–667 كم', inclinationDeg: 64.55,
+        periodMin: 97.1, velocityKms: 7.55, raan0Deg: 215, meanAnomaly0Deg: 220, isGeo: false,
+        uplinkMhz: 145.850, downlinkMhz: 436.795,
+        uplinkLabel: '145.850 MHz (FM)', downlinkLabel: '436.795 MHz (FM)',
+        beaconLabel: 'مكرر صوتي FM بقدرة 250 mW', defaultMode: 'FM', hasRadio: true,
+        operator: 'المملكة العربية السعودية (هواة اللاسلكي)', launchStatus: 'أُطلق 2002-12-20 • نشط',
+        description: 'قمر هواة لاسلكي شائع لسهولة التقاطه عبر الأجهزة اللاسلكية اليدوية مع هوائي خارجي.'
+      },
+      {
+        id: 'sentinel2a', name: 'Sentinel-2A', shortName: 'رصد الأرض الأوروبي', orbit: 'LEO', category: 'رصد الأرض',
+        norad: 40697, color: '#2dd4bf', altitudeKm: 789, altitudeRange: '788–790 كم', inclinationDeg: 98.56,
+        periodMin: 100.65, velocityKms: 7.45, raan0Deg: 192, meanAnomaly0Deg: 14, isGeo: false,
+        uplinkMhz: null, downlinkMhz: null,
+        uplinkLabel: 'S-Band (64 kbit/s)', downlinkLabel: 'X-Band وليزر (520 Mbit/s)',
+        beaconLabel: 'تصوير متعدد الأطياف (MSI)', defaultMode: 'VISUAL', hasRadio: false,
+        operator: 'وكالة الفضاء الأوروبية (ESA)', launchStatus: 'أُطلق 2015-06-23 • نشط',
+        description: 'قمر استشعار عن بعد لمراقبة الأرض والزراعة والمياه والكوارث الطبيعية.'
+      },
+      {
+        id: 'hst', name: 'Hubble (HST)', shortName: 'تلسكوب هابل', orbit: 'LEO', category: 'علمي وفلكي',
+        norad: 20580, color: '#a78bfa', altitudeKm: 473, altitudeRange: '470–475 كم', inclinationDeg: 28.47,
+        periodMin: 94.1, velocityKms: 7.63, raan0Deg: 310, meanAnomaly0Deg: 68, isGeo: false,
+        uplinkMhz: null, downlinkMhz: null,
+        uplinkLabel: 'قنوات علمية مغلقة', downlinkLabel: 'رصد بصري ومداري',
+        beaconLabel: 'مرآة 2.4 متر', defaultMode: 'VISUAL', hasRadio: false,
+        operator: 'NASA / ESA', launchStatus: 'أُطلق 1990-04-24 • نشط',
+        description: 'مرصد فضائي علمي في مدار الأرض المنخفض لرصد الكون بالأشعة فوق البنفسجية والمرئية.'
+      },
+      {
+        id: 'gps', name: 'GPS (NAVSTAR Ref)', shortName: 'الملاحة العالمية', orbit: 'MEO', category: 'ملاحة وتوقيت',
+        norad: 48859, color: '#60a5fa', altitudeKm: 20200, altitudeRange: '~20,200 كم', inclinationDeg: 55.0,
+        periodMin: 718.0, velocityKms: 3.87, raan0Deg: 55, meanAnomaly0Deg: 185, isGeo: false,
+        uplinkMhz: null, downlinkMhz: 1575.420,
+        uplinkLabel: 'محطات تحكم US Space Force', downlinkLabel: 'L1: 1575.42 MHz',
+        beaconLabel: 'كوكبة 24 قمراً ملاحياً', defaultMode: 'APRS', hasRadio: false,
+        operator: 'US Space Force', launchStatus: 'MEO • خدمة مستمرة',
+        description: 'قمر ملاحة وتوقيت ذري مرجعي ضمن منظومة GPS العالمية.'
+      },
+      {
+        id: 'badr8', name: 'BADR-8 (Arabsat)', shortName: 'عرب سات بدر-8', orbit: 'GEO', category: 'بث واتصالات',
+        norad: 56757, color: '#facc15', altitudeKm: 35801, altitudeRange: '35,801 كم (ثابت)', inclinationDeg: 0.08,
+        periodMin: 1436.1, velocityKms: 3.07, raan0Deg: 0, meanAnomaly0Deg: 0, isGeo: true, geoLngDeg: 26.0,
+        uplinkMhz: 14250.0, downlinkMhz: 11700.0,
+        uplinkLabel: 'Ku/Ka/C-Band', downlinkLabel: '10.7–12.75 GHz (مرجع Ku)',
+        beaconLabel: 'موقع ثابت عند 26° شرقاً', defaultMode: 'FM', hasRadio: true,
+        operator: 'عرب سات (Arabsat)', launchStatus: 'أُطلق 2023-05-27 • نشط',
+        description: 'قمر بث فضائي عربي ثابت فوق خط الاستواء عند خط طول 26° شرقاً.'
+      }
+    ];
+
+    const CITY_PRESETS = [
+      { name: 'عمّان، الأردن', lat: 31.9552, lng: 35.9450 },
+      { name: 'إربد، الأردن', lat: 32.5568, lng: 35.8469 },
+      { name: 'العقبة، الأردن', lat: 29.5320, lng: 35.0063 },
+      { name: 'الرياض، السعودية', lat: 24.7136, lng: 46.6753 },
+      { name: 'القاهرة، مصر', lat: 30.0444, lng: 31.2357 },
+      { name: 'دبي، الإمارات', lat: 25.2048, lng: 55.2708 }
+    ];
+
+    // =========================================================================
+    // State
+    // =========================================================================
+    const state = {
+      activeTab: 'tracker',
+      selectedSatId: 'iss',
+      orbitFilter: 'ALL',
+      searchQuery: '',
+      showAllSatsOnMap: false,
+      simPlaying: true,
+      simSpeed: 1,
+      simTimeMs: Date.now(),
+      lastFrameMs: performance.now(),
+      lastSlowUiUpdateMs: 0,
+      projectionMode: 'flat',
+      globeRotation: [-35.9, -24, 0],
+      station: loadJson('orbitlink_station_v1') || { name: 'عمّان، الأردن', lat: 31.9552, lng: 35.9450, minEl: 10 },
+      worldGeo: null,
+      logs: loadJson('orbitlink_obs_logs_v1') || [],
+      nextPasses: [],
+      lastPassComputeKey: '',
+      // Real live data stores
+      issLive: null,          // from api.wheretheiss.at
+      issLiveFetchedAt: 0,
+      tleMap: {},             // norad -> { name, l1, l2, satrec, epochStr }
+      tleFetchedAt: 0,
+      issPollTimer: null
+    };
+
+    function loadJson(key) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function saveJson(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    }
+
+    function getActiveSat() {
+      return SATELLITES.find(s => s.id === state.selectedSatId) || SATELLITES[0];
+    }
+
+    function getFilteredSatellites() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return SATELLITES.filter(sat => {
+        const matchOrbit = state.orbitFilter === 'ALL' || sat.orbit === state.orbitFilter;
+        const matchQuery = !q ||
+          sat.name.toLowerCase().includes(q) ||
+          sat.shortName.toLowerCase().includes(q) ||
+          String(sat.norad).includes(q) ||
+          sat.category.toLowerCase().includes(q);
+        return matchOrbit && matchQuery;
+      });
+    }
+
+    // =========================================================================
+    // Real Live API Fetching (Where The ISS At + CelesTrak TLE)
+    // =========================================================================
+    function setSourceDot(id, colorClass) {
+      const el = document.getElementById(id);
+      if (el) el.className = `w-2 h-2 rounded-full ${colorClass}`;
+    }
+
+    async function fetchIssLiveApi() {
+      try {
+        const res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+          state.issLive = data;
+          state.issLiveFetchedAt = Date.now();
+          setSourceDot('dot-iss-api', 'bg-emerald-400 pulse-dot');
+          document.getElementById('status-iss-api').textContent = `متصل حي (${data.latitude.toFixed(2)}°, ${data.longitude.toFixed(2)}°)`;
+          updateLivePill();
+        }
+      } catch (err) {
+        setSourceDot('dot-iss-api', 'bg-rose-400');
+        document.getElementById('status-iss-api').textContent = 'غير متاح حالياً (يستخدم SGP4/الاحتياطي)';
+        updateLivePill();
+      }
+    }
+
+    function parseTleEpoch(line1) {
+      try {
+        const yr2 = parseInt(line1.substring(18, 20), 10);
+        const day = parseFloat(line1.substring(20, 32));
+        const year = yr2 < 57 ? 2000 + yr2 : 1900 + yr2;
+        const ms = Date.UTC(year, 0, 1) + (day - 1) * 86400 * 1000;
+        return new Date(ms).toISOString().replace('T', ' ').substring(0, 16) + ' UTC';
+      } catch (e) { return '--'; }
+    }
+
+    function parseAndStoreTleText(text, sourceLabel = 'CelesTrak') {
+      if (!window.satellite) return 0;
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      let count = 0;
+      for (let i = 0; i < lines.length - 1; i++) {
+        let name = '', l1 = '', l2 = '';
+        if (lines[i].startsWith('1 ') && lines[i + 1].startsWith('2 ')) {
+          l1 = lines[i]; l2 = lines[i + 1];
+          name = (i > 0 && !lines[i - 1].startsWith('1 ') && !lines[i - 1].startsWith('2 ')) ? lines[i - 1] : `SAT ${l1.substring(2, 7).trim()}`;
+          i++;
+        } else {
+          continue;
+        }
+        const norad = parseInt(l1.substring(2, 7).trim(), 10);
+        if (!norad || isNaN(norad)) continue;
+        try {
+          const satrec = window.satellite.twoline2satrec(l1, l2);
+          if (satrec && !satrec.error) {
+            state.tleMap[norad] = { name, l1, l2, satrec, epochStr: parseTleEpoch(l1), sourceLabel };
+            count++;
+          }
+        } catch (e) {}
+      }
+      return count;
+    }
+
+    async function fetchCelesTrakTles(force = false) {
+      // Check 2-hour local cache first per CelesTrak usage policy
+      if (!force) {
+        const cached = loadJson('orbitlink_celestrak_tle_v1');
+        if (cached && cached.fetchedAt && (Date.now() - cached.fetchedAt < CELESTRAK_CACHE_TTL_MS) && cached.text) {
+          const n = parseAndStoreTleText(cached.text, 'CelesTrak (مخبأ)');
+          if (n > 0) {
+            state.tleFetchedAt = cached.fetchedAt;
+            setSourceDot('dot-celestrak', 'bg-emerald-400');
+            document.getElementById('status-celestrak').textContent = `تم تحميل ${n} قمر (مخبأ صالح)`;
+            updateLivePill();
+            return;
+          }
+        }
+      }
+
+      try {
+        // CelesTrak gp.php accepts ONE CATNR per request — fetch all satellites in parallel!
+        const chunks = await Promise.allSettled(
+          SATELLITES.map(async (sat) => {
+            const r = await fetch(`https://celestrak.org/NORAD/elements/gp.php?CATNR=${sat.norad}&FORMAT=tle`, { cache: 'no-store' });
+            if (!r.ok) return '';
+            const t = (await r.text()).trim();
+            return (t.includes('\n1 ') && t.includes('\n2 ')) ? t : '';
+          })
+        );
+        const combined = chunks
+          .filter(c => c.status === 'fulfilled' && c.value)
+          .map(c => c.value)
+          .join('\n');
+        let text = combined;
+        let n = text ? parseAndStoreTleText(text, 'CelesTrak Live') : 0;
+        // Ensure ISS also uses fresh WhereTheISS TLE if CelesTrak didn't return 25544
+        if (!text.includes('1 25544')) {
+          try {
+            const wtRes = await fetch('https://api.wheretheiss.at/v1/satellites/25544/tles', { cache: 'no-store' });
+            if (wtRes.ok) {
+              const wt = await wtRes.json();
+              if (wt && wt.line1 && wt.line2) {
+                const issTxt = `${wt.name || 'ISS (ZARYA)'}\n${wt.line1}\n${wt.line2}`;
+                n += parseAndStoreTleText(issTxt, 'WhereTheISS TLE');
+                text = (text ? text + '\n' : '') + issTxt;
+              }
+            }
+          } catch (e) {}
+        }
+        if (n > 0) {
+          state.tleFetchedAt = Date.now();
+          saveJson('orbitlink_celestrak_tle_v1', { fetchedAt: state.tleFetchedAt, text });
+          setSourceDot('dot-celestrak', 'bg-emerald-400 pulse-dot');
+          document.getElementById('status-celestrak').textContent = `متصل حي — ${n} مدار SGP4 محمّل`;
+          refreshPassPredictions(true);
+          updateLivePill();
+        } else {
+          throw new Error('لا توجد بيانات TLE صالحة');
+        }
+      } catch (err) {
+        // Fallback: try CORS-enabled Where The ISS At TLE endpoint for ISS
+        try {
+          const wtRes = await fetch('https://api.wheretheiss.at/v1/satellites/25544/tles');
+          if (wtRes.ok) {
+            const wtData = await wtRes.json();
+            if (wtData && wtData.line1 && wtData.line2) {
+              const n = parseAndStoreTleText(`${wtData.name || 'ISS (ZARYA)'}\n${wtData.line1}\n${wtData.line2}`, 'WhereTheISS TLE');
+              if (n > 0) {
+                state.tleFetchedAt = Date.now();
+                setSourceDot('dot-celestrak', 'bg-emerald-400 pulse-dot');
+                document.getElementById('status-celestrak').textContent = 'متصل حي — ISS TLE محمّل (SGP4)';
+                refreshPassPredictions(true);
+                updateSpecsTab();
+                updateLivePill();
+                return;
+              }
+            }
+          }
+        } catch (e2) {}
+        setSourceDot('dot-celestrak', 'bg-amber-400');
+        document.getElementById('status-celestrak').textContent = 'CelesTrak محجوب في المعاينة (ISS حي عبر API، أو استورد TLE يدوياً)';
+        updateLivePill();
+      }
+    }
+
+    function updateLivePill() {
+      const hasIss = state.issLive && (Date.now() - state.issLiveFetchedAt < 60000);
+      const hasTle = Object.keys(state.tleMap).length > 0;
+      const pill = document.getElementById('live-source-pill');
+      const sync = document.getElementById('status-last-sync');
+      const last = Math.max(state.issLiveFetchedAt, state.tleFetchedAt);
+      sync.textContent = last > 0 ? `آخر مزامنة: ${new Date(last).toISOString().substr(11, 8)} UTC` : 'آخر مزامنة: --';
+
+      if (hasIss || hasTle) {
+        pill.className = 'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/40';
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span> ${hasTle ? 'بيانات حية SGP4' : 'ISS مباشر'}`;
+      } else {
+        pill.className = 'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35';
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> وضع احتياطي`;
+      }
+    }
+
+    // =========================================================================
+    // Unified Orbital Propagator (ISS Live API -> SGP4 TLE -> Fallback)
+    // =========================================================================
+    function computeLookAnglesFromLatLngAlt(latDeg, lngDeg, altKm) {
+      const r = EARTH_RADIUS_KM + altKm;
+      const latR = latDeg * DEG2RAD, lngR = lngDeg * DEG2RAD;
+      const x = r * Math.cos(latR) * Math.cos(lngR);
+      const y = r * Math.cos(latR) * Math.sin(lngR);
+      const z = r * Math.sin(latR);
+
+      const stLat = state.station.lat * DEG2RAD;
+      const stLng = state.station.lng * DEG2RAD;
+      const stX = EARTH_RADIUS_KM * Math.cos(stLat) * Math.cos(stLng);
+      const stY = EARTH_RADIUS_KM * Math.cos(stLat) * Math.sin(stLng);
+      const stZ = EARTH_RADIUS_KM * Math.sin(stLat);
+
+      const dx = x - stX, dy = y - stY, dz = z - stZ;
+      const rangeKm = Math.sqrt(dx * dx + dy * dy + dz * dz);
+
+      const sinLat = Math.sin(stLat), cosLat = Math.cos(stLat);
+      const sinLng = Math.sin(stLng), cosLng = Math.cos(stLng);
+      const east = -sinLng * dx + cosLng * dy;
+      const north = -sinLat * cosLng * dx - sinLat * sinLng * dy + cosLat * dz;
+      const up = cosLat * cosLng * dx + cosLat * sinLng * dy + sinLat * dz;
+
+      return {
+        az: ((Math.atan2(east, north) * RAD2DEG) + 360) % 360,
+        el: Math.asin(Math.max(-1, Math.min(1, up / (rangeKm || 1)))) * RAD2DEG,
+        rangeKm,
+        footRadDeg: Math.acos(Math.max(-1, Math.min(1, EARTH_RADIUS_KM / r))) * RAD2DEG,
+        latencyMs: (rangeKm / SPEED_OF_LIGHT_KMS) * 1000
+      };
+    }
+
+    function getSatStateAt(sat, timeMs, useLiveOverride = false) {
+      // 1) Real-time ISS REST API override when looking at "now"
+      if (useLiveOverride && sat.norad === 25544 && state.issLive && Math.abs(timeMs - Date.now()) < 15000 && state.simSpeed === 1) {
+        const d = state.issLive;
+        const look = computeLookAnglesFromLatLngAlt(d.latitude, d.longitude, d.altitude);
+        // Approximate range rate using SGP4 if available
+        let rRate = 0;
+        if (state.tleMap[25544] && window.satellite) {
+          const sgp = getSgp4State(state.tleMap[25544].satrec, timeMs);
+          if (sgp) rRate = sgp.rangeRateKms;
+        }
+        return {
+          lat: d.latitude,
+          lng: d.longitude,
+          altKm: d.altitude,
+          velKms: d.velocity / 3600,
+          az: look.az,
+          el: look.el,
+          rangeKm: look.rangeKm,
+          rangeRateKms: rRate,
+          latencyMs: look.latencyMs,
+          footRadDeg: look.footRadDeg,
+          visible: look.el >= state.station.minEl,
+          source: 'API حي',
+          sunlight: d.visibility === 'daylight' ? 'مضاء بالشمس' : d.visibility === 'eclipsed' ? 'في ظل الأرض' : '—'
+        };
+      }
+
+      // 2) Real SGP4 / SDP4 propagation via satellite.js when TLE is loaded
+      const tleEntry = state.tleMap[sat.norad];
+      if (tleEntry && window.satellite) {
+        const sgp = getSgp4State(tleEntry.satrec, timeMs);
+        if (sgp) {
+          return { ...sgp, source: 'SGP4 حي', sunlight: '—' };
+        }
+      }
+
+      // 3) Fallback circular Keplerian model (clearly labeled)
+      return getFallbackKeplerState(sat, timeMs);
+    }
+
+    function getSgp4State(satrec, timeMs) {
+      try {
+        const date = new Date(timeMs);
+        const pv = window.satellite.propagate(satrec, date);
+        if (!pv.position || !pv.velocity) return null;
+
+        const gmst = window.satellite.gstime(date);
+        const gd = window.satellite.eciToGeodetic(pv.position, gmst);
+        const lat = window.satellite.degreesLat(gd.latitude);
+        const lng = window.satellite.degreesLong(gd.longitude);
+        const altKm = gd.height;
+        if (!isFinite(lat) || !isFinite(lng) || !isFinite(altKm)) return null;
+
+        const obsGd = {
+          latitude: window.satellite.degreesToRadians(state.station.lat),
+          longitude: window.satellite.degreesToRadians(state.station.lng),
+          height: 0.9
+        };
+        const posEcf = window.satellite.eciToEcf(pv.position, gmst);
+        const look = window.satellite.ecfToLookAngles(obsGd, posEcf);
+
+        const az = ((look.azimuth * RAD2DEG) + 360) % 360;
+        const el = look.elevation * RAD2DEG;
+        const rangeKm = look.rangeSat;
+        const velKms = Math.sqrt(pv.velocity.x ** 2 + pv.velocity.y ** 2 + pv.velocity.z ** 2);
+
+        // Compute radial velocity via finite difference (1 sec)
+        const pv2 = window.satellite.propagate(satrec, new Date(timeMs + 1000));
+        let rangeRateKms = 0;
+        if (pv2.position) {
+          const gmst2 = window.satellite.gstime(new Date(timeMs + 1000));
+          const posEcf2 = window.satellite.eciToEcf(pv2.position, gmst2);
+          const look2 = window.satellite.ecfToLookAngles(obsGd, posEcf2);
+          rangeRateKms = look2.rangeSat - rangeKm;
+        }
+
+        const r = EARTH_RADIUS_KM + Math.max(0, altKm);
+        return {
+          lat, lng, altKm, velKms, az, el, rangeKm, rangeRateKms,
+          latencyMs: (rangeKm / SPEED_OF_LIGHT_KMS) * 1000,
+          footRadDeg: Math.acos(Math.max(-1, Math.min(1, EARTH_RADIUS_KM / r))) * RAD2DEG,
+          visible: el >= state.station.minEl
+        };
+      } catch (e) { return null; }
+    }
+
+    function getFallbackKeplerState(sat, timeMs) {
+      const epochMs = Date.UTC(2026, 11, 27, 0, 0, 0);
+      const dtSec = (timeMs - epochMs) / 1000.0;
+      const periodSec = sat.periodMin * 60.0;
+      const nRad = (2 * Math.PI) / periodSec;
+      const r = EARTH_RADIUS_KM + sat.altitudeKm;
+
+      let x, y, z, vx = 0, vy = 0, vz = 0, lat, lng;
+      if (sat.isGeo) {
+        lat = sat.inclinationDeg * Math.sin(nRad * dtSec);
+        lng = sat.geoLngDeg;
+        const latR = lat * DEG2RAD, lngR = lng * DEG2RAD;
+        x = r * Math.cos(latR) * Math.cos(lngR);
+        y = r * Math.cos(latR) * Math.sin(lngR);
+        z = r * Math.sin(latR);
+      } else {
+        const inc = sat.inclinationDeg * DEG2RAD;
+        const raan = sat.raan0Deg * DEG2RAD;
+        const u = (sat.meanAnomaly0Deg * DEG2RAD) + nRad * dtSec;
+        const cosU = Math.cos(u), sinU = Math.sin(u);
+        const cosO = Math.cos(raan), sinO = Math.sin(raan);
+        const cosI = Math.cos(inc), sinI = Math.sin(inc);
+        const xEci = r * (cosO * cosU - sinO * sinU * cosI);
+        const yEci = r * (sinO * cosU + cosO * sinU * cosI);
+        const zEci = r * (sinU * sinI);
+        const vMag = r * nRad;
+        const vxEci = vMag * (-cosO * sinU - sinO * cosU * cosI);
+        const vyEci = vMag * (-sinO * sinU + cosO * cosU * cosI);
+        const vzEci = vMag * (cosU * sinI);
+        const gmst = (EARTH_ROT_DEG_PER_SEC * dtSec) * DEG2RAD;
+        const cosG = Math.cos(gmst), sinG = Math.sin(gmst);
+        x = xEci * cosG + yEci * sinG;
+        y = -xEci * sinG + yEci * cosG;
+        z = zEci;
+        const omegaE = EARTH_ROT_DEG_PER_SEC * DEG2RAD;
+        vx = vxEci * cosG + vyEci * sinG + omegaE * y;
+        vy = -vxEci * sinG + vyEci * cosG - omegaE * x;
+        vz = vzEci;
+        lat = Math.asin(Math.max(-1, Math.min(1, z / r))) * RAD2DEG;
+        lng = Math.atan2(y, x) * RAD2DEG;
+      }
+
+      const look = computeLookAnglesFromLatLngAlt(lat, lng, sat.altitudeKm);
+      const stLat = state.station.lat * DEG2RAD, stLng = state.station.lng * DEG2RAD;
+      const dx = x - EARTH_RADIUS_KM * Math.cos(stLat) * Math.cos(stLng);
+      const dy = y - EARTH_RADIUS_KM * Math.cos(stLat) * Math.sin(stLng);
+      const dz = z - EARTH_RADIUS_KM * Math.sin(stLat);
+      const rangeRateKms = (!sat.isGeo && look.rangeKm > 0) ? (dx * vx + dy * vy + dz * vz) / look.rangeKm : 0;
+
+      return {
+        lat, lng, altKm: sat.altitudeKm, velKms: sat.velocityKms,
+        az: look.az, el: look.el, rangeKm: look.rangeKm, rangeRateKms,
+        latencyMs: look.latencyMs, footRadDeg: look.footRadDeg,
+        visible: look.el >= state.station.minEl,
+        source: 'احتياطي',
+        sunlight: '—'
+      };
+    }
+
+    function computeUpcomingPasses(sat, startMs, hours = 12) {
+      if (sat.isGeo) return [];
+      const stepSec = sat.orbit === 'MEO' ? 120 : 20;
+      const totalSteps = (hours * 3600) / stepSec;
+      const passes = [];
+      let inPass = false, current = null;
+
+      for (let i = 0; i <= totalSteps; i++) {
+        const t = startMs + i * stepSec * 1000;
+        const st = getSatStateAt(sat, t, false);
+        if (st.el >= state.station.minEl) {
+          if (!inPass) {
+            inPass = true;
+            current = { aosMs: t, losMs: t, maxEl: st.el, maxElMs: t, aosAz: st.az, losAz: st.az };
+          } else {
+            current.losMs = t;
+            current.losAz = st.az;
+            if (st.el > current.maxEl) { current.maxEl = st.el; current.maxElMs = t; }
+          }
+        } else if (inPass) {
+          inPass = false;
+          current.durationSec = Math.round((current.losMs - current.aosMs) / 1000);
+          passes.push(current);
+          if (passes.length >= 8) break;
+        }
+      }
+      if (inPass && current) {
+        current.durationSec = Math.round((current.losMs - current.aosMs) / 1000);
+        passes.push(current);
+      }
+      return passes;
+    }
+
+    function computeDoppler(nominalMhz, rangeRateKms) {
+      if (!nominalMhz) return { freqMhz: null, shiftKhz: 0 };
+      const shiftMhz = -nominalMhz * (rangeRateKms / SPEED_OF_LIGHT_KMS);
+      return { freqMhz: nominalMhz + shiftMhz, shiftKhz: shiftMhz * 1000 };
+    }
+
+    function computeFsplDb(rangeKm, freqMhz) {
+      if (!rangeKm || !freqMhz || rangeKm <= 0 || freqMhz <= 0) return null;
+      return 20 * Math.log10(rangeKm) + 20 * Math.log10(freqMhz) + 32.44;
+    }
+
+    // =========================================================================
+    // D3 World Map & Globe
+    // =========================================================================
+    let svgMap, gGraticule, gCountries, gTrack, gFootprint, gLink, gStation, gSat, projection, pathGen;
+
+    function initMap() {
+      const container = document.getElementById('world-map-container');
+      if (!container) return;
+      if (typeof window.d3 === 'undefined') {
+        const loadingEl = document.getElementById('map-loading');
+        if (loadingEl) {
+          loadingEl.classList.remove('hidden');
+          loadingEl.textContent = 'خريطة الشبكة المباشرة';
+        }
+        renderFallbackCanvasMap();
+        return;
+      }
+      const w = container.clientWidth || 720, h = container.clientHeight || 360;
+
+      d3.select(container).selectAll('svg').remove();
+      container.querySelectorAll('canvas.fallback-map').forEach(el => el.remove());
+      svgMap = d3.select(container).append('svg')
+        .attr('viewBox', `0 0 ${w} ${h}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet');
+
+      gGraticule = svgMap.append('g');
+      gCountries = svgMap.append('g');
+      gFootprint = svgMap.append('g');
+      gTrack = svgMap.append('g');
+      gLink = svgMap.append('g');
+      gStation = svgMap.append('g');
+      gSat = svgMap.append('g');
+
+      if (state.projectionMode === 'globe') {
+        projection = d3.geoOrthographic().scale(Math.min(w, h) * 0.44).translate([w / 2, h / 2]).clipAngle(90).rotate(state.globeRotation);
+        document.getElementById('globe-hint').classList.remove('hidden');
+      } else {
+        projection = d3.geoNaturalEarth1().fitSize([w - 16, h - 16], { type: 'Sphere' });
+        projection.translate([w / 2, h / 2]);
+        document.getElementById('globe-hint').classList.add('hidden');
+      }
+      pathGen = d3.geoPath(projection);
+      attachGlobeDrag();
+      renderStaticMapLayers();
+    }
+
+    function attachGlobeDrag() {
+      let dragging = false, startPos = null, startRot = null;
+      svgMap.on('pointerdown', (e) => {
+        if (state.projectionMode !== 'globe') return;
+        dragging = true; startPos = [e.clientX, e.clientY]; startRot = [...state.globeRotation];
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging || state.projectionMode !== 'globe') return;
+        state.globeRotation = [startRot[0] + (e.clientX - startPos[0]) * 0.35, Math.max(-85, Math.min(85, startRot[1] - (e.clientY - startPos[1]) * 0.35)), 0];
+        projection.rotate(state.globeRotation);
+        renderStaticMapLayers();
+        updateDynamicMapLayers(getSatStateAt(getActiveSat(), state.simTimeMs, true));
+      });
+      window.addEventListener('pointerup', () => { dragging = false; });
+    }
+
+    function renderStaticMapLayers() {
+      if (!svgMap || !pathGen) return;
+      gGraticule.selectAll('*').remove();
+      gGraticule.append('path').datum({ type: 'Sphere' }).attr('d', pathGen).attr('fill', '#071226').attr('stroke', '#1e3a5f').attr('stroke-width', 1);
+      gGraticule.append('path').datum(d3.geoGraticule().step([30, 30])()).attr('d', pathGen).attr('fill', 'none').attr('stroke', 'rgba(56, 189, 248, 0.12)').attr('stroke-width', 0.6);
+      gCountries.selectAll('*').remove();
+      if (state.worldGeo) {
+        gCountries.selectAll('path').data(state.worldGeo.features).enter().append('path').attr('d', pathGen).attr('fill', '#13233d').attr('stroke', '#253f66').attr('stroke-width', 0.5);
+      }
+    }
+
+    function isVisibleOnProj(lng, lat) {
+      return state.projectionMode === 'flat' || d3.geoDistance([lng, lat], [-state.globeRotation[0], -state.globeRotation[1]]) < Math.PI / 2;
+    }
+
+    function updateDynamicMapLayers(st) {
+      if (typeof window.d3 === 'undefined') { renderFallbackCanvasMap(); return; }
+      if (!svgMap || !pathGen) return;
+      const sat = getActiveSat();
+
+      const footprint = d3.geoCircle().center([st.lng, st.lat]).radius(st.footRadDeg)();
+      gFootprint.selectAll('*').remove();
+      gFootprint.append('path').datum(footprint).attr('d', pathGen)
+        .attr('fill', st.visible ? 'rgba(16, 185, 129, 0.14)' : 'rgba(56, 189, 248, 0.09)')
+        .attr('stroke', st.visible ? '#10b981' : sat.color).attr('stroke-width', 1.2).attr('stroke-dasharray', '4,3');
+
+      gTrack.selectAll('*').remove();
+      if (!sat.isGeo) {
+        const past = [], future = [];
+        const stepMin = sat.orbit === 'MEO' ? 10 : 1;
+        for (let m = -(sat.orbit === 'MEO' ? 180 : 35); m <= 0; m += stepMin) {
+          const p = getSatStateAt(sat, state.simTimeMs + m * 60000, false); past.push([p.lng, p.lat]);
+        }
+        for (let m = 0; m <= (sat.orbit === 'MEO' ? 540 : 95); m += stepMin) {
+          const p = getSatStateAt(sat, state.simTimeMs + m * 60000, false); future.push([p.lng, p.lat]);
+        }
+        gTrack.append('path').datum({ type: 'LineString', coordinates: past }).attr('d', pathGen).attr('fill', 'none').attr('stroke', 'rgba(148,163,184,0.45)').attr('stroke-width', 1.4).attr('stroke-dasharray', '3,4');
+        gTrack.append('path').datum({ type: 'LineString', coordinates: future }).attr('d', pathGen).attr('fill', 'none').attr('stroke', sat.color).attr('stroke-width', 2).attr('opacity', 0.88);
+      }
+
+      gLink.selectAll('*').remove();
+      if (st.visible) {
+        gLink.append('path').datum({ type: 'LineString', coordinates: [[state.station.lng, state.station.lat], [st.lng, st.lat]] }).attr('d', pathGen).attr('fill', 'none').attr('stroke', '#10b981').attr('stroke-width', 1.8).attr('stroke-dasharray', '5,3');
+      }
+
+      gStation.selectAll('*').remove();
+      if (isVisibleOnProj(state.station.lng, state.station.lat)) {
+        const pt = projection([state.station.lng, state.station.lat]);
+        if (pt) {
+          gStation.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', 8).attr('fill', 'rgba(245,158,11,0.25)');
+          gStation.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', 4).attr('fill', '#f59e0b').attr('stroke', '#050a14').attr('stroke-width', 1.5);
+          gStation.append('text').attr('x', pt[0] + 9).attr('y', pt[1] + 4).attr('text-anchor', 'start').attr('fill', '#fcd34d').attr('font-size', 11).attr('font-weight', '700').text(state.station.name.split('،')[0]);
+        }
+      }
+
+      gSat.selectAll('*').remove();
+      (state.showAllSatsOnMap ? SATELLITES : [sat]).forEach(s => {
+        const p = s.id === sat.id ? st : getSatStateAt(s, state.simTimeMs, true);
+        if (!isVisibleOnProj(p.lng, p.lat)) return;
+        const pt = projection([p.lng, p.lat]);
+        if (!pt) return;
+        const isActive = s.id === sat.id;
+        const node = gSat.append('g').style('cursor', 'pointer').on('click', () => {
+          state.selectedSatId = s.id;
+          document.getElementById('radio-mode').value = s.defaultMode;
+          renderSatelliteSelector();
+          updateSpecsTab();
+          refreshPassPredictions(true);
+          updateFrame(true);
+        });
+        node.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', isActive ? 12 : 7).attr('fill', p.visible ? 'rgba(16,185,129,0.24)' : 'rgba(56,189,248,0.16)');
+        node.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', isActive ? 5.5 : 3.8).attr('fill', p.visible ? '#10b981' : s.color).attr('stroke', '#fff').attr('stroke-width', isActive ? 1.8 : 1);
+        node.append('text').attr('x', pt[0] - 8).attr('y', pt[1] - (isActive ? 10 : 7)).attr('text-anchor', 'end').attr('fill', isActive ? '#f8fafc' : '#cbd5e1').attr('font-size', isActive ? 11 : 9.5).attr('font-weight', isActive ? '700' : '600').text(s.name.split(' ')[0]);
+      });
+    }
+
+    function renderFallbackCanvasMap() {
+      const container = document.getElementById('world-map-container');
+      if (!container) return;
+      let canvas = container.querySelector('canvas.fallback-map');
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.className = 'fallback-map w-full h-full block';
+        container.prepend(canvas);
+      }
+      const w = container.clientWidth || 720;
+      const h = container.clientHeight || 320;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#071226';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.lineWidth = 1;
+      for (let lon = -180; lon <= 180; lon += 30) {
+        const x = ((lon + 180) / 360) * w;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let lat = -90; lat <= 90; lat += 30) {
+        const y = ((90 - lat) / 180) * h;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      const toXY = (lng, lat) => [((lng + 180) / 360) * w, ((90 - lat) / 180) * h];
+      const sat = getActiveSat();
+      const st = getSatStateAt(sat, state.simTimeMs, true);
+      if (!sat.isGeo) {
+        ctx.strokeStyle = sat.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let prevX = null;
+        for (let m = -20; m <= 90; m += 2) {
+          const p = getSatStateAt(sat, state.simTimeMs + m * 60000, false);
+          const [x, y] = toXY(p.lng, p.lat);
+          if (prevX === null || Math.abs(x - prevX) > w / 2) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+          prevX = x;
+        }
+        ctx.stroke();
+      }
+      const [stX, stY] = toXY(state.station.lng, state.station.lat);
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(stX, stY, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fcd34d'; ctx.font = 'bold 11px Cairo, sans-serif';
+      ctx.fillText(state.station.name.split('،')[0], stX + 8, stY + 4);
+      const [sx, sy] = toXY(st.lng, st.lat);
+      ctx.fillStyle = st.visible ? '#10b981' : sat.color;
+      ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 11px Cairo, sans-serif';
+      ctx.fillText(sat.name.split(' ')[0], sx + 9, sy - 6);
+    }
+
+    async function loadWorldAtlas() {
+      const loadingEl = document.getElementById('map-loading');
+      try {
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const topo = await res.json();
+        state.worldGeo = topojson.feature(topo, topo.objects.countries);
+        loadingEl.classList.add('hidden');
+        renderStaticMapLayers();
+        updateDynamicMapLayers(getSatStateAt(getActiveSat(), state.simTimeMs, true));
+      } catch (err) {
+        loadingEl.textContent = 'يتم عرض الشبكة الجغرافية البديلة.';
+        setTimeout(() => loadingEl.classList.add('hidden'), 2000);
+      }
+    }
+
+    // =========================================================================
+    // Radar & Pass Profile
+    // =========================================================================
+    function renderSkyRadar(st) {
+      const canvas = document.getElementById('sky-radar-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2, maxR = Math.min(w, h) * 0.43;
+      ctx.clearRect(0, 0, w, h);
+
+      const bg = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxR);
+      bg.addColorStop(0, 'rgba(16, 185, 129, 0.08)'); bg.addColorStop(1, 'rgba(5, 10, 20, 0.95)');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, cy, maxR, 0, Math.PI * 2); ctx.fill();
+
+      [0, 30, 60].forEach(el => {
+        const r = maxR * (1 - el / 90);
+        ctx.strokeStyle = el === 0 ? 'rgba(56,189,248,0.5)' : 'rgba(148,163,184,0.22)';
+        ctx.lineWidth = el === 0 ? 1.5 : 1;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(148,163,184,0.65)'; ctx.font = '10px JetBrains Mono, monospace';
+        ctx.fillText(el + '°', cx + 4, cy - r + 11);
+      });
+
+      if (state.station.minEl > 0) {
+        const rMin = maxR * (1 - state.station.minEl / 90);
+        ctx.strokeStyle = 'rgba(245,158,11,0.45)'; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.arc(cx, cy, rMin, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      }
+
+      ctx.strokeStyle = 'rgba(148,163,184,0.18)';
+      ctx.beginPath(); ctx.moveTo(cx - maxR, cy); ctx.lineTo(cx + maxR, cy); ctx.moveTo(cx, cy - maxR); ctx.lineTo(cx, cy + maxR); ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 12px Cairo, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('شمال (N)', cx, cy - maxR - 8); ctx.fillText('جنوب (S)', cx, cy + maxR + 16);
+      ctx.textAlign = 'left'; ctx.fillText('شرق (E)', cx + maxR + 6, cy + 4);
+      ctx.textAlign = 'right'; ctx.fillText('غرب (W)', cx - maxR - 6, cy + 4);
+
+      if (state.nextPasses.length > 0) {
+        const pass = state.nextPasses[0], sat = getActiveSat();
+        ctx.beginPath(); let started = false;
+        for (let t = pass.aosMs; t <= pass.losMs; t += 15000) {
+          const p = getSatStateAt(sat, t, false);
+          if (p.el < 0) continue;
+          const r = maxR * (1 - p.el / 90), ang = (p.az - 90) * DEG2RAD;
+          if (!started) { ctx.moveTo(cx + r * Math.cos(ang), cy + r * Math.sin(ang)); started = true; }
+          else ctx.lineTo(cx + r * Math.cos(ang), cy + r * Math.sin(ang));
+        }
+        ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+      }
+
+      if (st.el >= 0) {
+        const r = maxR * (1 - st.el / 90), ang = (st.az - 90) * DEG2RAD;
+        const sx = cx + r * Math.cos(ang), sy = cy + r * Math.sin(ang);
+        ctx.fillStyle = st.visible ? 'rgba(16,185,129,0.28)' : 'rgba(245,158,11,0.28)';
+        ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = st.visible ? '#10b981' : '#f59e0b';
+        ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(148,163,184,0.75)'; ctx.font = 'bold 12px Cairo, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('القمر حالياً تحت الأفق', cx, cy + 4);
+      }
+    }
+
+    function renderPassProfile() {
+      const canvas = document.getElementById('pass-profile-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 44, padR = 20, padT = 18, padB = 26, pw = w - padL - padR, ph = h - padT - padB;
+      [0, 30, 60, 90].forEach(el => {
+        const y = padT + ph * (1 - el / 90);
+        ctx.strokeStyle = 'rgba(148,163,184,0.16)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.font = '11px JetBrains Mono, monospace'; ctx.textAlign = 'right';
+        ctx.fillText(`${el}°`, padL - 6, y + 4);
+      });
+
+      const sat = getActiveSat(), subtitle = document.getElementById('profile-subtitle');
+      if (sat.isGeo) {
+        const st = getSatStateAt(sat, state.simTimeMs, false);
+        const y = padT + ph * (1 - Math.max(0, st.el) / 90);
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        subtitle.textContent = `مدار ثابت — ارتفاع شبه دائم عند ${st.el.toFixed(1)}°`;
+        return;
+      }
+      if (state.nextPasses.length === 0) {
+        ctx.fillStyle = '#64748b'; ctx.font = 'bold 14px Cairo, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('لا يوجد عبور متوقع خلال الـ 12 ساعة القادمة', w / 2, h / 2 + 5);
+        subtitle.textContent = 'لا يوجد عبور';
+        return;
+      }
+      const pass = state.nextPasses[0], dur = Math.max(1, pass.losMs - pass.aosMs);
+      subtitle.textContent = `من ${formatTimeLocal(pass.aosMs)} إلى ${formatTimeLocal(pass.losMs)} (أعلى ارتفاع ${pass.maxEl.toFixed(1)}°)`;
+
+      const steps = 60;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const p = getSatStateAt(sat, pass.aosMs + (dur * i) / steps, false);
+        const x = padL + (pw * i) / steps, y = padT + ph * (1 - Math.max(0, Math.min(90, p.el)) / 90);
+        if (i === 0) ctx.moveTo(x, padT + ph);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(padL + pw, padT + ph); ctx.closePath();
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+      grad.addColorStop(0, 'rgba(56,189,248,0.42)'); grad.addColorStop(1, 'rgba(56,189,248,0.02)');
+      ctx.fillStyle = grad; ctx.fill();
+
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const p = getSatStateAt(sat, pass.aosMs + (dur * i) / steps, false);
+        const x = padL + (pw * i) / steps, y = padT + ph * (1 - Math.max(0, Math.min(90, p.el)) / 90);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = sat.color; ctx.lineWidth = 2.5; ctx.stroke();
+
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '11px JetBrains Mono, monospace';
+      ctx.textAlign = 'left'; ctx.fillText(new Date(pass.aosMs).toISOString().substr(11, 5) + 'Z', padL, h - 6);
+      ctx.textAlign = 'center'; ctx.fillText(new Date(pass.maxElMs).toISOString().substr(11, 5) + 'Z', w / 2, h - 6);
+      ctx.textAlign = 'right'; ctx.fillText(new Date(pass.losMs).toISOString().substr(11, 5) + 'Z', w - padR, h - 6);
+    }
+
+    // =========================================================================
+    // UI Builders & Updates
+    // =========================================================================
+    function renderSatelliteSelector() {
+      const container = document.getElementById('satellite-selector');
+      const list = getFilteredSatellites();
+      if (list.length === 0) {
+        container.innerHTML = `<div class="col-span-full panel p-4 text-center text-xs text-slate-400">لا توجد أقمار تطابق البحث الحالي.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(sat => {
+        const active = sat.id === state.selectedSatId;
+        const hasLive = Boolean(state.tleMap[sat.norad]) || (sat.norad === 25544 && state.issLive);
+        return `
+          <button data-sat-id="${sat.id}" class="sat-btn ${active ? 'active' : ''} rounded-xl p-2.5 sm:p-3 text-right flex items-center justify-between gap-2 w-full">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${sat.color}"></span>
+                <span class="font-bold text-xs sm:text-sm text-white truncate">${sat.name}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 truncate mt-0.5">${sat.shortName} • ${sat.orbit} ${hasLive ? '• حي' : ''}</p>
+            </div>
+            <span class="mono text-[10px] px-1.5 py-0.5 rounded bg-slate-900/90 text-slate-300 border border-slate-800 shrink-0">#${sat.norad}</span>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('button[data-sat-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedSatId = btn.dataset.satId;
+          const sat = getActiveSat();
+          document.getElementById('radio-mode').value = sat.defaultMode;
+          renderSatelliteSelector();
+          updateSpecsTab();
+          refreshPassPredictions(true);
+          updateFrame(true);
+        });
+      });
+    }
+
+    function renderComparisonCharts() {
+      const altBox = document.getElementById('chart-altitude');
+      const velBox = document.getElementById('chart-velocity');
+      if (!altBox || !velBox) return;
+
+      const maxLogAlt = Math.log10(40000);
+      altBox.innerHTML = SATELLITES.map(s => {
+        const pct = Math.min(100, Math.max(8, (Math.log10(Math.max(100, s.altitudeKm)) / maxLogAlt) * 100));
+        return `<div class="space-y-1"><div class="flex justify-between text-[11px]"><span class="text-slate-200 font-semibold">${s.name}</span><span class="mono text-sky-300">${s.altitudeKm.toLocaleString('en-US')} km</span></div><div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${s.color}"></div></div></div>`;
+      }).join('');
+
+      velBox.innerHTML = SATELLITES.map(s => {
+        const pct = Math.min(100, Math.max(8, (s.velocityKms / 8.0) * 100));
+        return `<div class="space-y-1"><div class="flex justify-between text-[11px]"><span class="text-slate-200 font-semibold">${s.name}</span><span class="mono text-emerald-300">${s.velocityKms.toFixed(2)} km/s</span></div><div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${s.color}"></div></div></div>`;
+      }).join('');
+    }
+
+    function renderFleetTable() {
+      const tbody = document.getElementById('fleet-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = SATELLITES.map(s => {
+        const p = getSatStateAt(s, state.simTimeMs, true);
+        const statusBadge = p.visible
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">في المدى</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-400 border border-slate-700">تحت الأفق</span>`;
+        return `
+          <tr class="hover:bg-slate-800/40 transition whitespace-nowrap">
+            <td class="py-2 px-3 font-bold text-white"><span class="inline-block w-2 h-2 rounded-full ml-1.5" style="background:${s.color}"></span>${s.name}</td>
+            <td class="py-2 px-3 mono text-[10px] text-amber-300">${s.orbit}</td>
+            <td class="py-2 px-3 text-[10px] ${p.source.includes('حي') ? 'text-emerald-300 font-bold' : 'text-slate-400'}">${p.source}</td>
+            <td class="py-2 px-3 mono text-slate-200">${p.lat.toFixed(1)}°, ${p.lng.toFixed(1)}°</td>
+            <td class="py-2 px-3 mono text-sky-300">${p.altKm.toFixed(0)} km</td>
+            <td class="py-2 px-3 mono text-emerald-300">${p.velKms.toFixed(2)} km/s</td>
+            <td class="py-2 px-3 mono font-bold ${p.visible ? 'text-emerald-300' : 'text-amber-300'}">${p.el.toFixed(1)}°</td>
+            <td class="py-2 px-3 mono text-slate-200">${p.rangeKm.toFixed(0)} km</td>
+            <td class="py-2 px-3">${statusBadge}</td>
+            <td class="py-2 px-3"><button data-track-id="${s.id}" class="px-2.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[10px] font-bold transition">تتبع</button></td>
+          </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('button[data-track-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedSatId = btn.dataset.trackId;
+          renderSatelliteSelector();
+          updateSpecsTab();
+          refreshPassPredictions(true);
+          switchTab('tracker');
+        });
+      });
+    }
+
+    function renderCityPresets() {
+      const el = document.getElementById('city-presets');
+      el.innerHTML = CITY_PRESETS.map(c => `<button type="button" data-city='${JSON.stringify(c)}' class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-200 transition">${c.name.split('،')[0]}</button>`).join('');
+      el.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const city = JSON.parse(btn.dataset.city);
+          document.getElementById('input-st-name').value = city.name;
+          document.getElementById('input-st-lat').value = city.lat;
+          document.getElementById('input-st-lng').value = city.lng;
+        });
+      });
+    }
+
+    function updateSpecsTab() {
+      const sat = getActiveSat();
+      document.getElementById('spec-name').textContent = `${sat.name} — ${sat.shortName}`;
+      document.getElementById('spec-orbit-badge').textContent = sat.orbit;
+      document.getElementById('spec-operator').textContent = sat.operator;
+      document.getElementById('spec-norad').textContent = `NORAD ${sat.norad}`;
+      document.getElementById('spec-desc').textContent = sat.description;
+      document.getElementById('spec-altitude').textContent = sat.altitudeRange;
+      document.getElementById('spec-inclination').textContent = `${sat.inclinationDeg}°`;
+      document.getElementById('spec-period').textContent = `${sat.periodMin} دقيقة`;
+      document.getElementById('spec-launch').textContent = sat.launchStatus;
+      document.getElementById('spec-category').textContent = sat.category;
+      document.getElementById('spec-tle-epoch').textContent = state.tleMap[sat.norad]?.epochStr || 'غير محمّل بعد';
+      document.getElementById('spec-uplink').textContent = sat.uplinkLabel;
+      document.getElementById('spec-downlink').textContent = sat.downlinkLabel;
+      document.getElementById('spec-beacon').textContent = sat.beaconLabel;
+      document.getElementById('map-sat-title').textContent = sat.name;
+      document.getElementById('map-sat-dot').style.backgroundColor = sat.color;
+      document.getElementById('telemetry-norad').textContent = `NORAD ${sat.norad}`;
+
+      const links = document.getElementById('external-links-bar');
+      links.innerHTML = `
+        <a href="https://www.n2yo.com/satellite/?s=${sat.norad}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 font-semibold transition">N2YO حي ↗</a>
+        <a href="https://heavens-above.com/PassSummary.aspx?satid=${sat.norad}&lat=${state.station.lat}&lng=${state.station.lng}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 font-semibold transition">Heavens-Above ↗</a>
+        <a href="https://keeptrack.space/satellite/${sat.norad}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-semibold transition">KeepTrack 3D ↗</a>
+      `;
+    }
+
+    function syncStationInputs() {
+      document.getElementById('header-station-name').textContent = state.station.name;
+      document.getElementById('input-st-name').value = state.station.name;
+      document.getElementById('input-st-lat').value = state.station.lat;
+      document.getElementById('input-st-lng').value = state.station.lng;
+      document.getElementById('input-st-min-el').value = state.station.minEl;
+      document.getElementById('min-el-label').textContent = `${state.station.minEl}°`;
+      document.getElementById('radar-min-el').textContent = `${state.station.minEl}°`;
+      document.getElementById('passes-min-el').textContent = `${state.station.minEl}°`;
+    }
+
+    function formatTimeLocal(ms) {
+      return new Date(ms).toLocaleTimeString('ar-JO', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function formatCountdown(targetMs) {
+      const diffSec = Math.round((targetMs - state.simTimeMs) / 1000);
+      if (diffSec <= 0) return 'جارٍ الآن';
+      const h = Math.floor(diffSec / 3600), m = Math.floor((diffSec % 3600) / 60), s = diffSec % 60;
+      return h > 0 ? `خلال ${h}س ${m}د` : `خلال ${m}د ${s}ث`;
+    }
+
+    function refreshPassPredictions(force = false) {
+      const key = `${state.selectedSatId}|${state.station.lat}|${state.station.lng}|${state.station.minEl}|${Object.keys(state.tleMap).length}|${Math.floor(state.simTimeMs / 600000)}`;
+      if (!force && key === state.lastPassComputeKey) return;
+      state.lastPassComputeKey = key;
+      state.nextPasses = computeUpcomingPasses(getActiveSat(), state.simTimeMs, 12);
+      renderPassesTable();
+      renderPassProfile();
+    }
+
+    function renderPassesTable() {
+      const tbody = document.getElementById('passes-tbody');
+      const sat = getActiveSat();
+      if (sat.isGeo) {
+        const st = getSatStateAt(sat, state.simTimeMs, false);
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-emerald-300 font-semibold">${st.visible ? `مدار ثابت (GEO) ومرئي بشكل دائم عند ارتفاع ${st.el.toFixed(1)}°.` : 'مدار ثابت (GEO) تحت زاوية الرصد الدنيا لمحطتك.'}</td></tr>`;
+        return;
+      }
+      if (state.nextPasses.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">لا يوجد عبور متوقع فوق ${state.station.minEl}° خلال 12 ساعة.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = state.nextPasses.map((p, i) => {
+        const q = p.maxEl >= 50 ? { l: 'ممتازة', c: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
+                : p.maxEl >= 25 ? { l: 'جيدة', c: 'bg-sky-500/15 text-sky-300 border-sky-500/30' }
+                : { l: 'مقبولة', c: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+        return `
+          <tr class="hover:bg-slate-800/40 transition whitespace-nowrap">
+            <td class="py-2 px-3 mono text-slate-400">${i + 1}</td>
+            <td class="py-2 px-3 mono text-white">${formatTimeLocal(p.aosMs)} <span class="text-slate-500">(${p.aosAz.toFixed(0)}°)</span></td>
+            <td class="py-2 px-3 mono font-bold text-amber-300">${p.maxEl.toFixed(1)}°</td>
+            <td class="py-2 px-3 mono text-slate-200">${formatTimeLocal(p.losMs)} <span class="text-slate-500">(${p.losAz.toFixed(0)}°)</span></td>
+            <td class="py-2 px-3 mono text-slate-300">${Math.floor(p.durationSec / 60)}د ${p.durationSec % 60}ث</td>
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${q.c}">${q.l}</span></td>
+            <td class="py-2 px-3"><button data-jump-ms="${p.aosMs}" class="px-2 py-1 rounded bg-slate-800 hover:bg-sky-500/20 text-sky-300 border border-slate-700 text-[10px] font-bold">الانتقال</button></td>
+          </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('button[data-jump-ms]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.simTimeMs = Number(btn.dataset.jumpMs);
+          showToast('تم القفز زمنياً إلى بداية العبور.', 'info');
+          updateFrame(true);
+        });
+      });
+    }
+
+    function updateFrame(forceSlow = false) {
+      const sat = getActiveSat();
+      const st = getSatStateAt(sat, state.simTimeMs, true);
+
+      document.getElementById('sim-clock').textContent = new Date(state.simTimeMs).toISOString().substr(11, 8) + ' UTC';
+      const visibleCount = SATELLITES.reduce((acc, s) => acc + (getSatStateAt(s, state.simTimeMs, true).visible ? 1 : 0), 0);
+      document.getElementById('kpi-total-sats').textContent = String(SATELLITES.length);
+      document.getElementById('kpi-visible-now').textContent = `${visibleCount} / ${SATELLITES.length}`;
+      document.getElementById('kpi-engine').textContent = st.source;
+      document.getElementById('kpi-latency').textContent = `${st.latencyMs.toFixed(1)} ms`;
+
+      const badge = document.getElementById('visibility-badge');
+      badge.className = st.visible
+        ? 'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
+        : 'inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+      badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.visible ? 'bg-emerald-400 pulse-dot' : 'bg-slate-400'}"></span> ${st.visible ? 'في مدى الاتصال' : 'تحت الأفق'}`;
+
+      document.getElementById('val-lat').textContent = `${st.lat.toFixed(2)}°`;
+      document.getElementById('val-lng').textContent = `${st.lng.toFixed(2)}°`;
+      document.getElementById('val-alt').textContent = `${st.altKm.toFixed(1)} كم`;
+      document.getElementById('val-vel').textContent = `${st.velKms.toFixed(2)} كم/ث`;
+      document.getElementById('val-az').textContent = `${st.az.toFixed(1)}°`;
+      document.getElementById('val-el').textContent = `${st.el.toFixed(1)}°`;
+      document.getElementById('val-range').textContent = `${st.rangeKm.toFixed(0)} كم`;
+      document.getElementById('val-rrate').textContent = `${st.rangeRateKms >= 0 ? '+' : ''}${st.rangeRateKms.toFixed(2)} km/s`;
+      document.getElementById('val-source-tag').textContent = st.source;
+      document.getElementById('val-source-tag').className = st.source.includes('حي') ? 'mono text-xs font-bold text-emerald-300 mt-0.5' : 'mono text-xs font-bold text-amber-300 mt-0.5';
+      document.getElementById('val-sunlight').textContent = st.sunlight !== '—' ? st.sunlight : '';
+
+      const npEl = document.getElementById('next-pass-summary');
+      if (sat.isGeo) {
+        npEl.innerHTML = st.visible ? `مدار ثابت (GEO): <span class="text-emerald-300 font-bold">مرئي دائماً</span> عند <span class="mono text-amber-300 font-bold">${st.el.toFixed(1)}°</span>` : `مدار ثابت (GEO): تحت زاوية الرصد الدنيا.`;
+      } else if (state.nextPasses.length > 0) {
+        const p = state.nextPasses[0];
+        npEl.innerHTML = `بداية الظهور: <span class="mono text-white font-bold">${formatTimeLocal(p.aosMs)}</span> (${formatCountdown(p.aosMs)}) • أعلى ارتفاع: <span class="mono text-amber-300 font-bold">${p.maxEl.toFixed(1)}°</span> • المدة: <span class="text-emerald-300 font-bold"><span class="mono">${Math.round(p.durationSec / 60)}</span> دقيقة</span>`;
+      } else {
+        npEl.textContent = 'لا يوجد عبور متوقع خلال الـ 12 ساعة القادمة.';
+      }
+
+      document.getElementById('radar-az').textContent = `${st.az.toFixed(1)}°`;
+      document.getElementById('radar-el').textContent = `${st.el.toFixed(1)}°`;
+      document.getElementById('radar-status').textContent = st.visible ? 'AOS — في المدى' : 'LOS — خارج المدى';
+      document.getElementById('radar-status').className = st.visible ? 'text-[11px] font-bold text-emerald-400' : 'text-[11px] font-bold text-slate-400';
+
+      const dl = computeDoppler(sat.downlinkMhz, st.rangeRateKms);
+      const ul = computeDoppler(sat.uplinkMhz, -st.rangeRateKms);
+      const fspl = computeFsplDb(st.rangeKm, sat.downlinkMhz || 145.8);
+
+      document.getElementById('dl-nominal').textContent = sat.downlinkMhz ? `${sat.downlinkMhz.toFixed(3)}` : '—';
+      document.getElementById('dl-doppler').textContent = dl.freqMhz ? `${dl.freqMhz.toFixed(4)} MHz` : 'رصد بصري';
+      document.getElementById('dl-shift').textContent = dl.freqMhz ? `${dl.shiftKhz >= 0 ? '+' : ''}${dl.shiftKhz.toFixed(2)} kHz` : '0.00 kHz';
+
+      document.getElementById('ul-nominal').textContent = sat.uplinkMhz ? `${sat.uplinkMhz.toFixed(3)}` : '—';
+      document.getElementById('ul-doppler').textContent = ul.freqMhz ? `${ul.freqMhz.toFixed(4)} MHz` : '—';
+      document.getElementById('ul-shift').textContent = ul.freqMhz ? `${ul.shiftKhz >= 0 ? '+' : ''}${ul.shiftKhz.toFixed(2)} kHz` : '0.00 kHz';
+
+      document.getElementById('fspl-readout').textContent = fspl ? `${fspl.toFixed(1)} dB` : '-- dB';
+      document.getElementById('latency-readout').textContent = `${st.latencyMs.toFixed(1)} ms`;
+
+      let snr = -10, activeBars = 0;
+      if (st.visible && sat.hasRadio) {
+        snr = Math.max(2, Math.min(28, 12 + st.el * 0.25 - (sat.isGeo ? 4 : Math.max(0, (st.rangeKm - 600) * 0.004))));
+        activeBars = Math.min(5, Math.max(1, Math.ceil(snr / 5.5)));
+      }
+      document.getElementById('snr-readout').textContent = (st.visible && sat.hasRadio) ? `+${snr.toFixed(1)} dB` : '-- dB';
+      document.querySelectorAll('#signal-bars .signal-bar').forEach((b, i) => {
+        b.style.backgroundColor = i < activeBars ? (activeBars >= 4 ? '#10b981' : activeBars >= 2 ? '#f59e0b' : '#f43f5e') : '#334155';
+      });
+
+      const now = performance.now();
+      if (state.activeTab === 'tracker') updateDynamicMapLayers(st);
+      else if (state.activeTab === 'comms') renderSkyRadar(st);
+      else if (state.activeTab === 'catalog' && (forceSlow || now - state.lastSlowUiUpdateMs > 600)) {
+        state.lastSlowUiUpdateMs = now;
+        renderFleetTable();
+      }
+    }
+
+    // =========================================================================
+    // Logs, Toasts & Downloads
+    // =========================================================================
+    function addLog(dir, satName, mode, freqStr, msg) {
+      state.logs.unshift({ time: new Date(state.simTimeMs).toISOString().substr(11, 8) + 'Z', dir, sat: satName, mode, freq: freqStr, msg });
+      if (state.logs.length > 60) state.logs.pop();
+      saveJson('orbitlink_obs_logs_v1', state.logs);
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const box = document.getElementById('comms-log');
+      if (state.logs.length === 0) {
+        box.innerHTML = `<div class="text-slate-500 text-center py-6">لا توجد ملاحظات رصد مسجلة بعد.</div>`;
+        return;
+      }
+      box.innerHTML = state.logs.map(l => `
+        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-slate-800/60 pb-1">
+          <span class="text-slate-500">[${l.time}]</span>
+          <span class="font-bold text-sky-400">${l.dir}</span>
+          <span class="text-slate-300">${l.sat}</span>
+          <span class="text-slate-500">${l.mode}</span>
+          <span class="text-emerald-300/80">${l.freq}</span>
+          <span class="text-slate-100 break-all">← ${l.msg}</span>
+        </div>`).join('');
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const div = document.createElement('div');
+      const c = type === 'error' ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
+              : type === 'info' ? 'bg-sky-950/95 border-sky-500/50 text-sky-100'
+              : 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100';
+      div.className = `pointer-events-auto border rounded-xl px-3.5 py-2.5 text-xs font-semibold shadow-xl ${c} transition-opacity duration-300`;
+      div.textContent = msg;
+      container.appendChild(div);
+      setTimeout(() => { div.style.opacity = '0'; setTimeout(() => div.remove(), 300); }, 3200);
+    }
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      } else fallbackCopy(text);
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+
+    // =========================================================================
+    // Events
+    // =========================================================================
+    function bindEvents() {
+      document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      document.querySelectorAll('[data-goto-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.gotoTab)));
+
+      document.querySelectorAll('#orbit-filters .filter-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.orbitFilter = btn.dataset.orbit;
+          document.querySelectorAll('#orbit-filters .filter-pill').forEach(b => b.classList.toggle('active', b === btn));
+          renderSatelliteSelector();
+        });
+      });
+
+      document.getElementById('sat-search').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value; renderSatelliteSelector();
+      });
+
+      document.getElementById('btn-refresh-live').addEventListener('click', async () => {
+        showToast('جاري تحديث البيانات الحية من ISS API و CelesTrak...', 'info');
+        await Promise.all([fetchIssLiveApi(), fetchCelesTrakTles(true)]);
+        renderSatelliteSelector();
+        updateSpecsTab();
+        refreshPassPredictions(true);
+        updateFrame(true);
+      });
+
+      document.getElementById('btn-show-all-sats').addEventListener('click', () => {
+        state.showAllSatsOnMap = !state.showAllSatsOnMap;
+        const btn = document.getElementById('btn-show-all-sats');
+        btn.className = state.showAllSatsOnMap
+          ? 'inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-500/50 text-[11px] font-bold text-amber-300 transition'
+          : 'inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 transition';
+        btn.querySelector('span').textContent = state.showAllSatsOnMap ? 'إخفاء البقية' : 'عرض كل الأقمار';
+        updateFrame(true);
+      });
+
+      document.getElementById('btn-toggle-sim').addEventListener('click', () => {
+        state.simPlaying = !state.simPlaying;
+        document.getElementById('btn-toggle-sim').innerHTML = state.simPlaying
+          ? `<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>إيقاف</span>`
+          : `<i data-lucide="play" class="w-3.5 h-3.5"></i><span>تشغيل</span>`;
+        if (window.lucide) lucide.createIcons();
+      });
+
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.simSpeed = Number(btn.dataset.speed);
+          document.querySelectorAll('.speed-btn').forEach(b => b.className = 'speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono text-slate-400 hover:text-white');
+          btn.className = 'speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono bg-sky-500 text-slate-950';
+        });
+      });
+
+      document.getElementById('btn-reset-now').addEventListener('click', () => {
+        state.simTimeMs = Date.now(); state.simSpeed = 1;
+        document.querySelectorAll('.speed-btn').forEach(b => b.className = b.dataset.speed === '1' ? 'speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono bg-sky-500 text-slate-950' : 'speed-btn px-1.5 py-1 rounded text-[10px] font-bold mono text-slate-400 hover:text-white');
+        refreshPassPredictions(true); updateFrame(true);
+        showToast('تمت العودة للزمن الحقيقي الآن.', 'info');
+      });
+
+      document.getElementById('btn-proj-flat').addEventListener('click', () => {
+        state.projectionMode = 'flat';
+        document.getElementById('btn-proj-flat').className = 'px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40';
+        document.getElementById('btn-proj-globe').className = 'px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-400 hover:text-white border border-transparent';
+        initMap(); updateFrame(true);
+      });
+
+      document.getElementById('btn-proj-globe').addEventListener('click', () => {
+        state.projectionMode = 'globe';
+        const st = getSatStateAt(getActiveSat(), state.simTimeMs, true);
+        state.globeRotation = [-st.lng, -st.lat * 0.6, 0];
+        document.getElementById('btn-proj-globe').className = 'px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40';
+        document.getElementById('btn-proj-flat').className = 'px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-400 hover:text-white border border-transparent';
+        initMap(); updateFrame(true);
+      });
+
+      document.getElementById('btn-center-sat').addEventListener('click', () => {
+        const st = getSatStateAt(getActiveSat(), state.simTimeMs, true);
+        state.projectionMode = 'globe';
+        state.globeRotation = [-st.lng, -st.lat, 0];
+        document.getElementById('btn-proj-globe').className = 'px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40';
+        document.getElementById('btn-proj-flat').className = 'px-2 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-400 hover:text-white border border-transparent';
+        initMap(); updateFrame(true);
+      });
+
+      document.getElementById('btn-jump-next-pass').addEventListener('click', () => {
+        const sat = getActiveSat();
+        if (sat.isGeo) { switchTab('comms'); return; }
+        if (state.nextPasses.length === 0) { showToast('لا يوجد عبور قريب.', 'error'); return; }
+        state.simTimeMs = state.nextPasses[0].aosMs + 15000;
+        switchTab('comms'); updateFrame(true);
+        showToast('تم الانتقال إلى بداية العبور القادم.');
+      });
+
+      document.getElementById('btn-send-tx').addEventListener('click', () => {
+        const sat = getActiveSat();
+        const st = getSatStateAt(sat, state.simTimeMs, true);
+        const mode = document.getElementById('radio-mode').value;
+        const call = (document.getElementById('radio-callsign').value || 'OBS').trim();
+        const msgInput = document.getElementById('radio-message');
+        const msg = msgInput.value.trim() || `رصد ${sat.name} — AZ=${st.az.toFixed(1)}° EL=${st.el.toFixed(1)}°`;
+        const dl = computeDoppler(sat.downlinkMhz, st.rangeRateKms);
+        addLog('OBS', sat.name, mode, dl.freqMhz ? `${dl.freqMhz.toFixed(4)} MHz` : 'بصري', `${call}: ${msg}`);
+        msgInput.value = '';
+        showToast('تم توثيق ملاحظة الرصد على جهازك.');
+      });
+
+      document.getElementById('btn-req-telemetry').addEventListener('click', () => {
+        const sat = getActiveSat();
+        const st = getSatStateAt(sat, state.simTimeMs, true);
+        const dl = computeDoppler(sat.downlinkMhz, st.rangeRateKms);
+        const ul = computeDoppler(sat.uplinkMhz, -st.rangeRateKms);
+        const summary = `${sat.name} | AZ:${st.az.toFixed(1)}° EL:${st.el.toFixed(1)}° | DL:${dl.freqMhz ? dl.freqMhz.toFixed(4) + ' MHz' : 'N/A'} | UL:${ul.freqMhz ? ul.freqMhz.toFixed(4) + ' MHz' : 'N/A'}`;
+        copyTextSafe(summary);
+        showToast('تم نسخ الزوايا وترددات دوبلر المصححة!');
+      });
+
+      document.getElementById('btn-clear-log').addEventListener('click', () => {
+        state.logs = []; saveJson('orbitlink_obs_logs_v1', []); renderLogs();
+      });
+
+      document.getElementById('btn-export-csv').addEventListener('click', () => {
+        if (state.logs.length === 0) { showToast('السجل فارغ.', 'error'); return; }
+        const csv = '\uFEFF' + ['time_utc,type,satellite,mode,freq,note', ...state.logs.map(l => `${l.time},${l.dir},${l.sat},${l.mode},${l.freq},"${l.msg.replace(/"/g, '""')}"`)].join('\n');
+        downloadFile(csv, `orbitlink_obs_${Date.now()}.csv`, 'text/csv;charset=utf-8;');
+        showToast('تم تصدير السجل كملف CSV.');
+      });
+
+      document.getElementById('btn-export-fleet-json').addEventListener('click', () => {
+        const snap = {
+          generatedAtUtc: new Date(state.simTimeMs).toISOString(),
+          station: state.station,
+          satellites: SATELLITES.map(s => ({ id: s.id, name: s.name, norad: s.norad, orbit: s.orbit, state: getSatStateAt(s, state.simTimeMs, true) }))
+        };
+        downloadFile(JSON.stringify(snap, null, 2), `orbitlink_fleet_${Date.now()}.json`, 'application/json;charset=utf-8;');
+        showToast('تم تصدير لقطة الأسطول JSON.');
+      });
+
+      // Custom TLE Import
+      document.getElementById('btn-import-tle').addEventListener('click', () => {
+        const raw = document.getElementById('tle-import-text').value.trim();
+        if (!raw) { showToast('الصق نص TLE أولاً.', 'error'); return; }
+        const count = parseAndStoreTleText(raw, 'TLE مستورد');
+        if (count === 0) { showToast('صيغة TLE غير صحيحة — يجب أن تبدأ الأسطر بـ 1 و 2.', 'error'); return; }
+
+        // Ensure imported unknown NORADs are added to SATELLITES
+        Object.values(state.tleMap).forEach(entry => {
+          const norad = parseInt(entry.l1.substring(2, 7).trim(), 10);
+          if (!SATELLITES.some(s => s.norad === norad)) {
+            SATELLITES.unshift({
+              id: `tle_${norad}`, name: entry.name, shortName: 'مستورد عبر TLE', orbit: 'LEO', category: 'مخصص (SGP4)',
+              norad, color: '#34d399', altitudeKm: 500, altitudeRange: 'حسب TLE', inclinationDeg: parseFloat(entry.l2.substring(8, 16)) || 50,
+              periodMin: 95, velocityKms: 7.5, raan0Deg: 0, meanAnomaly0Deg: 0, isGeo: false,
+              uplinkMhz: null, downlinkMhz: null, uplinkLabel: 'غير محدد', downlinkLabel: 'غير محدد',
+              beaconLabel: `Epoch: ${entry.epochStr}`, defaultMode: 'VISUAL', hasRadio: false,
+              operator: 'مصدر خارجي (TLE)', launchStatus: 'متتبع عبر SGP4', description: 'قمر صناعي مستورد يدوياً بواسطة بيانات TLE الحقيقية.'
+            });
+            state.selectedSatId = `tle_${norad}`;
+          }
+        });
+
+        setSourceDot('dot-celestrak', 'bg-emerald-400 pulse-dot');
+        document.getElementById('status-celestrak').textContent = `SGP4 نشط — ${Object.keys(state.tleMap).length} قمر`;
+        renderSatelliteSelector();
+        updateSpecsTab();
+        refreshPassPredictions(true);
+        updateLivePill();
+        updateFrame(true);
+        showToast(`تم استيراد ${count} مدار TLE وتفعيل SGP4 بنجاح!`);
+      });
+
+      // Phone GPS Geolocation
+      document.getElementById('btn-use-gps').addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          showToast('المتصفح لا يدعم تحديد الموقع التلقائي.', 'error'); return;
+        }
+        showToast('جاري طلب الإحداثيات من GPS الهاتف...', 'info');
+        navigator.geolocation.getCurrentPosition((pos) => {
+          state.station.lat = Number(pos.coords.latitude.toFixed(4));
+          state.station.lng = Number(pos.coords.longitude.toFixed(4));
+          state.station.name = `موقعي (${state.station.lat}°, ${state.station.lng}°)`;
+          saveJson('orbitlink_station_v1', state.station);
+          syncStationInputs();
+          refreshPassPredictions(true);
+          updateSpecsTab();
+          updateFrame(true);
+          showToast('تم تحديث المحطة إلى موقعك الحقيقي GPS!');
+        }, () => {
+          showToast('المعاينة لا تمنح إذن GPS التلقائي — اختر مدينتك من الأزرار بالأسفل أو أدخل الإحداثيات يدوياً.', 'info');
+        });
+      });
+
+      document.getElementById('input-st-min-el').addEventListener('input', (e) => {
+        document.getElementById('min-el-label').textContent = `${e.target.value}°`;
+      });
+
+      document.getElementById('station-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('input-st-name').value.trim();
+        const lat = parseFloat(document.getElementById('input-st-lat').value);
+        const lng = parseFloat(document.getElementById('input-st-lng').value);
+        const minEl = parseInt(document.getElementById('input-st-min-el').value, 10);
+        if (!name || isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+          showToast('إحداثيات غير صالحة.', 'error'); return;
+        }
+        state.station = { name, lat, lng, minEl };
+        saveJson('orbitlink_station_v1', state.station);
+        syncStationInputs();
+        updateSpecsTab();
+        refreshPassPredictions(true);
+        updateFrame(true);
+        showToast(`تم حفظ المحطة: ${name}`);
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.activeTab === 'tracker') { initMap(); updateFrame(true); }
+      });
+    }
+
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        if (p.id === `tab-${tabId}`) {
+          p.classList.remove('hidden');
+          if (tabId === 'specs') p.classList.add('grid');
+        } else {
+          p.classList.add('hidden'); p.classList.remove('grid');
+        }
+      });
+      if (tabId === 'tracker') initMap();
+      if (tabId === 'catalog') { renderFleetTable(); renderComparisonCharts(); }
+      if (tabId === 'comms') renderPassProfile();
+      updateFrame(true);
+    }
+
+    function tick(nowMs) {
+      const dt = Math.min(100, nowMs - state.lastFrameMs);
+      state.lastFrameMs = nowMs;
+      if (state.simPlaying) state.simTimeMs += dt * state.simSpeed;
+      refreshPassPredictions(false);
+      updateFrame(false);
+      requestAnimationFrame(tick);
+    }
+
+    function bootstrapApp() {
+      const safe = (label, fn) => { try { fn(); } catch (err) { console.error(label, err); } };
+      safe('icons', () => { if (window.lucide) lucide.createIcons(); });
+      safe('selector', renderSatelliteSelector);
+      safe('cities', renderCityPresets);
+      safe('station', syncStationInputs);
+      safe('specs', updateSpecsTab);
+      safe('logs', renderLogs);
+      safe('charts', renderComparisonCharts);
+      safe('events', bindEvents);
+      safe('passes', () => refreshPassPredictions(true));
+      safe('map', initMap);
+      safe('frame', () => updateFrame(true));
+      safe('atlas', () => { loadWorldAtlas(); });
+
+      // Start animation loop
+      requestAnimationFrame(tick);
+
+      // Start real live fetches immediately (non-blocking)
+      safe('explore_bind', bindExploreEvents);
+      safe('geolab_bind', bindGeoLabEvents);
+      safe('iss_api', () => { fetchIssLiveApi(); });
+      safe('celestrak', () => { fetchCelesTrakTles(false); });
+      if (state.issPollTimer) clearInterval(state.issPollTimer);
+      state.issPollTimer = setInterval(() => {
+        if (state.simPlaying && state.simSpeed === 1) fetchIssLiveApi();
+      }, 5000);
+    }
+
+
+    // =========================================================================
+    // Real Satellite Location Viewer & Overhead Radar (Tab: explore)
+    // =========================================================================
+    const locState = {
+      name: 'السلط، الأردن',
+      lat: 32.0392,
+      lon: 35.7272,
+      zoom: 14
+    };
+
+    function latLonToTile(lat, lon, z) {
+      const n = Math.pow(2, z);
+      const x = Math.floor(((lon + 180) / 360) * n);
+      const latRad = lat * Math.PI / 180;
+      const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
+      return { x, y, max: n - 1 };
+    }
+
+    function renderLocSatelliteMap() {
+      const titleEl = document.getElementById('loc-title');
+      const coordsEl = document.getElementById('loc-coords');
+      const grid = document.getElementById('sat-tile-grid');
+      if (!grid) return;
+
+      const { lat, lon, zoom, name } = locState;
+      const ns = lat >= 0 ? 'N' : 'S';
+      const ew = lon >= 0 ? 'E' : 'W';
+      if (titleEl) titleEl.textContent = name;
+      if (coordsEl) coordsEl.textContent = `${Math.abs(lat).toFixed(4)}° ${ns}, ${Math.abs(lon).toFixed(4)}° ${ew} • Zoom ${zoom}`;
+
+      // Render 3x3 real Esri World Imagery satellite tiles
+      const center = latLonToTile(lat, lon, zoom);
+      grid.innerHTML = '';
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const tx = ((center.x + dx) % (center.max + 1) + (center.max + 1)) % (center.max + 1);
+          const ty = Math.max(0, Math.min(center.max, center.y + dy));
+          const img = document.createElement('img');
+          img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+          img.alt = '';
+          img.loading = 'eager';
+          img.style.width = '100%';
+          img.style.height = '100%';
+          img.style.objectFit = 'cover';
+          img.style.display = 'block';
+          grid.appendChild(img);
+        }
+      }
+
+      // Update exact-coordinate external satellite portals
+      const gm = document.getElementById('loc-link-gmaps');
+      if (gm) gm.href = `https://www.google.com/maps/@${lat.toFixed(5)},${lon.toFixed(5)},${zoom}z/data=!3m1!1e3`;
+      const cp = document.getElementById('loc-link-copernicus');
+      if (cp) cp.href = `https://browser.dataspace.copernicus.eu/?zoom=${Math.min(16, zoom)}&lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}`;
+      const nv = document.getElementById('loc-link-nasa');
+      if (nv) nv.href = `https://worldview.earthdata.nasa.gov/?v=${(lon - 1.5).toFixed(3)},${(lat - 1.2).toFixed(3)},${(lon + 1.5).toFixed(3)},${(lat + 1.2).toFixed(3)}`;
+
+      renderLocOverhead();
+    }
+
+    function renderLocOverhead() {
+      const box = document.getElementById('loc-overhead-list');
+      if (!box) return;
+      const fleetArr = (typeof SATELLITES !== 'undefined' && Array.isArray(SATELLITES)) ? SATELLITES : [];
+      const now = new Date();
+      const rows = fleetArr.map(sat => {
+        const st = (typeof getSatState === 'function') ? getSatState(sat, now) : null;
+        if (!st || !Number.isFinite(st.lat)) return null;
+        // Recompute Az/El/Range relative to the searched location
+        const RE = 6371.0;
+        const DEG = Math.PI / 180;
+        const toEcef = (la, lo, h) => {
+          const r = RE + h;
+          return { x: r * Math.cos(la * DEG) * Math.cos(lo * DEG), y: r * Math.cos(la * DEG) * Math.sin(lo * DEG), z: r * Math.sin(la * DEG) };
+        };
+        const sp = toEcef(st.lat, st.lon, st.alt);
+        const gp = toEcef(locState.lat, locState.lon, 0.5);
+        const dx = sp.x - gp.x, dy = sp.y - gp.y, dz = sp.z - gp.z;
+        const range = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const la = locState.lat * DEG, lo = locState.lon * DEG;
+        const east = -Math.sin(lo) * dx + Math.cos(lo) * dy;
+        const north = -Math.sin(la) * Math.cos(lo) * dx - Math.sin(la) * Math.sin(lo) * dy + Math.cos(la) * dz;
+        const up = Math.cos(la) * Math.cos(lo) * dx + Math.cos(la) * Math.sin(lo) * dy + Math.sin(la) * dz;
+        const az = (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+        const el = Math.asin(Math.max(-1, Math.min(1, up / range))) * 180 / Math.PI;
+        return { sat, el, az, range, alt: st.alt, source: st.source || '' };
+      }).filter(Boolean).sort((a, b) => b.el - a.el);
+
+      box.innerHTML = rows.map(r => {
+        const up = r.el > 0;
+        return `
+          <div class="stat-card p-3 flex items-center justify-between gap-2 ${up ? 'border border-emerald-400/50 bg-emerald-950/20' : ''}">
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">${r.sat.name}</div>
+              <div class="mono text-[10px] ${up ? 'text-emerald-300' : 'text-slate-400'}">El ${r.el.toFixed(1)}° • Az ${r.az.toFixed(0)}° • ${Math.round(r.range)} km</div>
+              <div class="text-[10px] text-slate-400">${up ? '✓ فوق الأفق الآن' : 'تحت الأفق'} • ${r.source}</div>
+            </div>
+            <button type="button" data-track-id="${r.sat.id}" class="px-2.5 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold text-[11px] shrink-0">تتبع</button>
+          </div>
+        `;
+      }).join('');
+
+      box.querySelectorAll('[data-track-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (typeof selectSatellite === 'function') selectSatellite(btn.dataset.trackId);
+          switchTab('tracker');
+        });
+      });
+    }
+
+    async function locSearch(raw) {
+      const q = (raw || '').trim();
+      if (!q) return;
+      const status = document.getElementById('exp-status');
+      const candBox = document.getElementById('loc-candidates');
+      if (candBox) candBox.innerHTML = '';
+
+      // Direct lat,lon support (e.g. 32.0392, 35.7272)
+      const coordMatch = q.match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,،\s]+\s*(-?\d{1,3}(?:\.\d+)?)$/);
+      if (coordMatch) {
+        locState.name = `إحداثية (${coordMatch[1]}, ${coordMatch[2]})`;
+        locState.lat = Math.max(-85, Math.min(85, parseFloat(coordMatch[1])));
+        locState.lon = Math.max(-180, Math.min(180, parseFloat(coordMatch[2])));
+        locState.zoom = 15;
+        if (status) status.textContent = '✓ تم عرض الإحداثيات على صورة القمر الصناعي';
+        renderLocSatelliteMap();
+        return;
+      }
+
+      if (status) status.textContent = `جاري البحث عن الموقع "${q}"...`;
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=ar&format=json`);
+        if (!res.ok) throw new Error('HTTP');
+        const data = await res.json();
+        const list = data.results || [];
+        if (!list.length) {
+          if (status) status.textContent = 'لم يتم العثور على هذا الاسم — جرّب كتابة اسم مدينة أو إحداثيات مثل 32.04, 35.73';
+          return;
+        }
+        const first = list[0];
+        locState.name = [first.name, first.admin1, first.country].filter(Boolean).join('، ');
+        locState.lat = first.latitude;
+        locState.lon = first.longitude;
+        locState.zoom = 14;
+        if (status) status.textContent = `✓ تم فتح صورة القمر الصناعي لـ ${locState.name}`;
+        renderLocSatelliteMap();
+
+        if (list.length > 1 && candBox) {
+          candBox.innerHTML = list.map((it, idx) => {
+            const label = [it.name, it.country].filter(Boolean).join('، ');
+            return `<button type="button" data-idx="${idx}" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 border border-slate-600 text-slate-200 hover:border-sky-400">${label}</button>`;
+          }).join('');
+          candBox.querySelectorAll('[data-idx]').forEach(b => {
+            b.addEventListener('click', () => {
+              const it = list[Number(b.dataset.idx)];
+              locState.name = [it.name, it.admin1, it.country].filter(Boolean).join('، ');
+              locState.lat = it.latitude;
+              locState.lon = it.longitude;
+              renderLocSatelliteMap();
+            });
+          });
+        }
+      } catch (e) {
+        if (status) status.textContent = 'تعذّر البحث عن اسم المكان حالياً — جرّب الأزرار الجاهزة أو الإحداثيات.';
+      }
+    }
+
+    function bindExploreEvents() {
+      const form = document.getElementById('exp-search-form');
+      if (form) form.addEventListener('submit', e => {
+        e.preventDefault();
+        locSearch(document.getElementById('exp-search-input').value);
+      });
+      document.querySelectorAll('.loc-chip').forEach(ch => {
+        ch.addEventListener('click', () => {
+          locState.name = ch.dataset.name;
+          locState.lat = parseFloat(ch.dataset.lat);
+          locState.lon = parseFloat(ch.dataset.lon);
+          locState.zoom = 14;
+          const st = document.getElementById('exp-status');
+          if (st) st.textContent = `✓ تم فتح صورة القمر الصناعي لـ ${locState.name}`;
+          renderLocSatelliteMap();
+        });
+      });
+      const zi = document.getElementById('loc-zoom-in');
+      if (zi) zi.addEventListener('click', () => { locState.zoom = Math.min(18, locState.zoom + 1); renderLocSatelliteMap(); });
+      const zo = document.getElementById('loc-zoom-out');
+      if (zo) zo.addEventListener('click', () => { locState.zoom = Math.max(3, locState.zoom - 1); renderLocSatelliteMap(); });
+
+      const panStep = () => Math.max(0.002, 180 / Math.pow(2, locState.zoom + 1));
+      const pn = document.getElementById('loc-pan-n');
+      if (pn) pn.addEventListener('click', () => { locState.lat = Math.min(82, locState.lat + panStep()); renderLocSatelliteMap(); });
+      const ps = document.getElementById('loc-pan-s');
+      if (ps) ps.addEventListener('click', () => { locState.lat = Math.max(-82, locState.lat - panStep()); renderLocSatelliteMap(); });
+      const pe = document.getElementById('loc-pan-e');
+      if (pe) pe.addEventListener('click', () => { locState.lon = Math.min(180, locState.lon + panStep()); renderLocSatelliteMap(); });
+      const pw = document.getElementById('loc-pan-w');
+      if (pw) pw.addEventListener('click', () => { locState.lon = Math.max(-180, locState.lon - panStep()); renderLocSatelliteMap(); });
+
+      const gpsBtn = document.getElementById('loc-gps-btn');
+      if (gpsBtn) gpsBtn.addEventListener('click', () => {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(pos => {
+          locState.name = 'موقعي الحالي (GPS)';
+          locState.lat = pos.coords.latitude;
+          locState.lon = pos.coords.longitude;
+          locState.zoom = 16;
+          renderLocSatelliteMap();
+        }, () => {
+          const st = document.getElementById('exp-status');
+          if (st) st.textContent = 'اسمح بصلاحية الموقع (GPS) في المتصفح أو اختر مدينتك من الأزرار.';
+        });
+      });
+
+      const setGsBtn = document.getElementById('loc-set-gs-btn');
+      if (setGsBtn) setGsBtn.addEventListener('click', () => {
+        if (typeof state !== 'undefined' && state.groundStation) {
+          state.groundStation.name = locState.name;
+          state.groundStation.lat = locState.lat;
+          state.groundStation.lon = locState.lon;
+          if (typeof saveJson === 'function') saveJson('orbitlink_gs_v1', state.groundStation);
+          if (typeof refreshPassPredictions === 'function') refreshPassPredictions(true);
+          if (typeof updateFrame === 'function') updateFrame(true);
+        }
+        const st = document.getElementById('exp-status');
+        if (st) st.textContent = `✓ تم تعيين "${locState.name}" كمحطتك الأرضية الرئيسية!`;
+      });
+
+      const rbtn = document.getElementById('exp-refresh-btn');
+      if (rbtn) rbtn.addEventListener('click', () => {
+        if (typeof fetchIssLiveApi === 'function') fetchIssLiveApi();
+        if (typeof fetchCelesTrakTles === 'function') fetchCelesTrakTles(true);
+        renderLocOverhead();
+      });
+
+      // Render immediately for As-Salt, Jordan
+      renderLocSatelliteMap();
+      setInterval(() => {
+        const panel = document.getElementById('tab-explore');
+        if (panel && !panel.classList.contains('hidden')) renderLocOverhead();
+      }, 2000);
+    }
+
+
+    // =========================================================================
+    // TAB 6: Real Multi-Depth Soil Thermal & 3x3 Anomaly + CSV Field Logger
+    // =========================================================================
+    let lastThermalRecord = null;
+    function getFieldLogs() {
+      try { return JSON.parse(localStorage.getItem('orbitlink_field_logs_v1') || '[]'); } catch (e) { return []; }
+    }
+    function setFieldLogs(arr) {
+      try { localStorage.setItem('orbitlink_field_logs_v1', JSON.stringify(arr)); } catch (e) {}
+    }
+    function renderFieldLogs() {
+      const tb = document.getElementById('thm-log-body');
+      if (!tb) return;
+      const logs = getFieldLogs();
+      if (!logs.length) {
+        tb.innerHTML = '<tr><td colspan="7" class="py-3 text-center text-slate-500">لا توجد نقاط محفوظة بعد. اضغط «+ حفظ في السجل».</td></tr>';
+        return;
+      }
+      tb.innerHTML = logs.map(l => `
+        <tr>
+          <td class="py-1.5 px-2 mono text-[10px] text-slate-400">${l.time}</td>
+          <td class="py-1.5 px-2 font-bold text-white">${l.name}</td>
+          <td class="py-1.5 px-2 mono text-[10px] text-sky-300">${l.lat.toFixed(3)}, ${l.lon.toFixed(3)}</td>
+          <td class="py-1.5 px-2 mono text-rose-300">${l.s0}°</td>
+          <td class="py-1.5 px-2 mono text-sky-200">${l.s54}°</td>
+          <td class="py-1.5 px-2 mono text-emerald-300">${l.m0}</td>
+          <td class="py-1.5 px-2 mono ${parseFloat(l.anomaly) > 0.5 ? 'text-rose-300' : 'text-sky-300'}">${l.anomaly}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function fetchThermalLab() {
+      const lat = (typeof locState !== 'undefined') ? locState.lat : 32.0392;
+      const lon = (typeof locState !== 'undefined') ? locState.lon : 35.7272;
+      const name = (typeof locState !== 'undefined') ? locState.name : 'السلط، الأردن';
+      const lbl = document.getElementById('thm-loc-label');
+      const status = document.getElementById('thm-status');
+      if (lbl) lbl.textContent = `الموقع الحالي: ${name} (${lat.toFixed(4)}°, ${lon.toFixed(4)}°)`;
+      if (status) status.textContent = 'جاري جلب قراءات السطح والتربة وشبكة 3×3 من Open-Meteo...';
+
+      const mainUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,surface_pressure,cloud_cover,shortwave_radiation,soil_temperature_0cm,soil_temperature_6cm,soil_temperature_18cm,soil_temperature_54cm,soil_moisture_0_to_1cm,soil_moisture_3_to_9cm,soil_moisture_9_to_27cm&timezone=auto`;
+      try {
+        const res = await fetch(mainUrl, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP');
+        const data = await res.json();
+        const c = data.current || {};
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('thm-air', c.temperature_2m != null ? c.temperature_2m.toFixed(1) + ' °C' : '--');
+        setTxt('thm-s0', c.soil_temperature_0cm != null ? c.soil_temperature_0cm.toFixed(1) + ' °C' : '--');
+        setTxt('thm-s6', c.soil_temperature_6cm != null ? c.soil_temperature_6cm.toFixed(1) + ' °C' : '--');
+        setTxt('thm-s18', c.soil_temperature_18cm != null ? c.soil_temperature_18cm.toFixed(1) + ' °C' : '--');
+        setTxt('thm-s54', c.soil_temperature_54cm != null ? c.soil_temperature_54cm.toFixed(1) + ' °C' : '--');
+        setTxt('thm-rad', c.shortwave_radiation != null ? Math.round(c.shortwave_radiation) + ' W/m²' : '--');
+        setTxt('thm-m0', c.soil_moisture_0_to_1cm != null ? (c.soil_moisture_0_to_1cm * 100).toFixed(1) + '%' : '--');
+        setTxt('thm-m3', c.soil_moisture_3_to_9cm != null ? (c.soil_moisture_3_to_9cm * 100).toFixed(1) + '%' : '--');
+        setTxt('thm-m9', c.soil_moisture_9_to_27cm != null ? (c.soil_moisture_9_to_27cm * 100).toFixed(1) + '%' : '--');
+        setTxt('thm-cloud', c.cloud_cover != null ? c.cloud_cover + '%' : '--');
+        setTxt('thm-hum', c.relative_humidity_2m != null ? c.relative_humidity_2m + '%' : '--');
+        setTxt('thm-pres', c.surface_pressure != null ? Math.round(c.surface_pressure) + ' hPa' : '--');
+
+        // 3x3 regional thermal anomaly grid (~6 km spacing)
+        const d = 0.06;
+        const pts = [];
+        for (let r = 1; r >= -1; r--) {
+          for (let col = -1; col <= 1; col++) {
+            pts.push({ lat: +(lat + r * d).toFixed(4), lon: +(lon + col * d).toFixed(4), isCenter: r === 0 && col === 0 });
+          }
+        }
+        const batchRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pts.map(p => p.lat).join(',')}&longitude=${pts.map(p => p.lon).join(',')}&current=soil_temperature_0cm&timezone=auto`);
+        let temps = pts.map(() => c.soil_temperature_0cm ?? 0);
+        if (batchRes.ok) {
+          const bData = await batchRes.json();
+          if (Array.isArray(bData)) temps = bData.map(x => (x.current && x.current.soil_temperature_0cm != null) ? x.current.soil_temperature_0cm : (c.soil_temperature_0cm ?? 0));
+        }
+        const avg = temps.reduce((a, b) => a + b, 0) / temps.length;
+        const centerTemp = temps[4];
+        const delta = centerTemp - avg;
+        const gridEl = document.getElementById('thm-grid');
+        if (gridEl) {
+          gridEl.innerHTML = pts.map((p, i) => {
+            const df = temps[i] - avg;
+            const bg = df > 1.2 ? 'bg-rose-600/45 border-rose-400/60' : df > 0.3 ? 'bg-amber-600/35 border-amber-400/50' : df < -1.0 ? 'bg-sky-600/45 border-sky-400/60' : 'bg-slate-800/80 border-slate-700';
+            return `<div class="rounded-xl border p-2.5 text-center ${bg} ${p.isCenter ? 'ring-2 ring-amber-300' : ''}">
+              <div class="text-[10px] text-slate-200 font-bold">${p.isCenter ? 'المركز' : `${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}`}</div>
+              <div class="mono text-sm font-extrabold text-white mt-0.5">${temps[i].toFixed(1)}°</div>
+              <div class="mono text-[10px] ${df >= 0 ? 'text-rose-200' : 'text-sky-200'}">${df >= 0 ? '+' : ''}${df.toFixed(2)}°</div>
+            </div>`;
+          }).join('');
+        }
+        const sumEl = document.getElementById('thm-anomaly-summary');
+        if (sumEl) {
+          sumEl.textContent = `متوسط الشبكة: ${avg.toFixed(1)}°C • فرق المركز (Δ°C): ${(delta >= 0 ? '+' : '') + delta.toFixed(2)}°C`;
+        }
+        lastThermalRecord = {
+          time: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+          name, lat, lon,
+          s0: c.soil_temperature_0cm != null ? c.soil_temperature_0cm.toFixed(1) : '--',
+          s54: c.soil_temperature_54cm != null ? c.soil_temperature_54cm.toFixed(1) : '--',
+          m0: c.soil_moisture_0_to_1cm != null ? (c.soil_moisture_0_to_1cm * 100).toFixed(1) + '%' : '--',
+          anomaly: (delta >= 0 ? '+' : '') + delta.toFixed(2)
+        };
+        if (status) status.textContent = `✓ تم تحديث البيانات الحرارية الحقيقية الساعة ${lastThermalRecord.time}`;
+      } catch (e) {
+        if (status) status.textContent = 'تعذّر جلب بيانات Open-Meteo حالياً — تأكد من الاتصال بالإنترنت.';
+      }
+    }
+
+    // =========================================================================
+    // TAB 7: Spectral & Mineral Pixel Analyzer (Client-side Canvas)
+    // =========================================================================
+    let spcSourceImg = null;
+    let spcMode = 'rgb';
+
+    function ironbowColor(t) {
+      t = Math.max(0, Math.min(1, t));
+      const r = Math.round(Math.min(255, Math.max(0, (t < 0.5 ? t * 2 * 200 : 200 + (t - 0.5) * 2 * 55))));
+      const g = Math.round(Math.min(255, Math.max(0, (t < 0.35 ? 0 : (t - 0.35) / 0.65 * 240))));
+      const b = Math.round(Math.min(255, Math.max(0, (t < 0.4 ? t / 0.4 * 180 : t < 0.75 ? 180 * (1 - (t - 0.4) / 0.35) : (t - 0.75) / 0.25 * 220))));
+      return [r, g, b];
+    }
+
+    function createDemoTerrainCanvas() {
+      const c = document.createElement('canvas');
+      c.width = 480; c.height = 300;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 480, 300);
+      g.addColorStop(0, '#c29b72'); g.addColorStop(0.5, '#9d6b43'); g.addColorStop(1, '#586f4c');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 480, 300);
+      for (let i = 0; i < 65; i++) {
+        const x = (i * 73) % 480, y = (i * 41) % 300, r = 14 + (i % 34);
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(168, 70, 42, 0.55)' : i % 3 === 1 ? 'rgba(72, 128, 66, 0.48)' : 'rgba(222, 206, 184, 0.45)';
+        ctx.beginPath(); ctx.ellipse(x, y, r * 1.4, r * 0.7, (i % 5) * 0.3, 0, Math.PI * 2); ctx.fill();
+      }
+      return c;
+    }
+
+    function renderSpectral() {
+      const canvas = document.getElementById('spc-canvas');
+      if (!canvas) return;
+      const src = spcSourceImg || createDemoTerrainCanvas();
+      const maxW = 640;
+      const scale = Math.min(1, maxW / (src.width || 480));
+      const w = Math.max(120, Math.round((src.width || 480) * scale));
+      const h = Math.max(100, Math.round((src.height || 300) * scale));
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(src, 0, 0, w, h);
+
+      const modeNames = {
+        rgb: 'الألوان الأصلية (RGB)',
+        iron: 'أكاسيد الحديد (R−B)/(R+B)',
+        vari: 'نبات / رطوبة (G−R)/(G+R)',
+        albedo: 'سطوع الصخور والتربة',
+        ironbow: 'خريطة ألوان حرارية (Ironbow)'
+      };
+      const mEl = document.getElementById('spc-stat-mode');
+      if (mEl) mEl.textContent = modeNames[spcMode] || spcMode;
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const thresh = (parseInt(document.getElementById('spc-thresh').value, 10) || 65) / 100;
+      let sum = 0, maxV = 0, above = 0;
+      const total = w * h;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        let val = 0;
+        if (spcMode === 'iron') {
+          val = Math.max(0, Math.min(1, (((r - b) / (r + b + 1)) + 0.5) / 1.0));
+        } else if (spcMode === 'vari') {
+          val = Math.max(0, Math.min(1, (((g - r) / (g + r + 1)) + 0.4) / 0.8));
+        } else if (spcMode === 'albedo' || spcMode === 'ironbow') {
+          val = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        } else {
+          val = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        }
+        sum += val;
+        if (val > maxV) maxV = val;
+        if (val >= thresh) above++;
+
+        if (spcMode === 'iron') {
+          if (val >= thresh) { d[i] = 255; d[i + 1] = 80; d[i + 2] = 35; }
+          else { const gr = Math.round(val * 130); d[i] = gr; d[i + 1] = gr; d[i + 2] = gr + 15; }
+        } else if (spcMode === 'vari') {
+          if (val >= thresh) { d[i] = 34; d[i + 1] = 215; d[i + 2] = 135; }
+          else { const gr = Math.round(val * 120); d[i] = gr + 18; d[i + 1] = gr; d[i + 2] = gr; }
+        } else if (spcMode === 'albedo') {
+          const v = Math.round(val * 255);
+          if (val >= thresh) { d[i] = 250; d[i + 1] = 204; d[i + 2] = 21; }
+          else { d[i] = v; d[i + 1] = v; d[i + 2] = v; }
+        } else if (spcMode === 'ironbow') {
+          const [rr, gg, bb] = ironbowColor(val);
+          d[i] = rr; d[i + 1] = gg; d[i + 2] = bb;
+        }
+      }
+      if (spcMode !== 'rgb') ctx.putImageData(imgData, 0, 0);
+
+      const avgEl = document.getElementById('spc-stat-avg');
+      const maxEl = document.getElementById('spc-stat-max');
+      const pctEl = document.getElementById('spc-stat-pct');
+      if (avgEl) avgEl.textContent = (sum / total * 100).toFixed(1) + '%';
+      if (maxEl) maxEl.textContent = (maxV * 100).toFixed(1) + '%';
+      if (pctEl) pctEl.textContent = (above / total * 100).toFixed(1) + '%';
+    }
+
+    function bindGeoLabEvents() {
+      // Thermal lab
+      const fb = document.getElementById('thm-fetch-btn');
+      if (fb) fb.addEventListener('click', fetchThermalLab);
+      const sb = document.getElementById('thm-save-point-btn');
+      if (sb) sb.addEventListener('click', () => {
+        if (!lastThermalRecord) { fetchThermalLab(); return; }
+        const logs = getFieldLogs();
+        logs.unshift(lastThermalRecord);
+        setFieldLogs(logs);
+        renderFieldLogs();
+      });
+      const eb = document.getElementById('thm-export-csv');
+      if (eb) eb.addEventListener('click', () => {
+        const logs = getFieldLogs();
+        if (!logs.length) return;
+        const header = 'time,location,lat,lon,soil_0cm_C,soil_54cm_C,moisture_0_1cm,anomaly_dC\n';
+        const rows = logs.map(l => `"${l.time}","${l.name}",${l.lat},${l.lon},${l.s0},${l.s54},${l.m0},${l.anomaly}`).join('\n');
+        const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'orbitlink_field_survey.csv';
+        a.click();
+      });
+      const cb = document.getElementById('thm-clear-log');
+      if (cb) cb.addEventListener('click', () => { setFieldLogs([]); renderFieldLogs(); });
+      renderFieldLogs();
+
+      // Spectral lab
+      const fi = document.getElementById('spc-file-input');
+      if (fi) fi.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const img = new Image();
+        img.onload = () => {
+          spcSourceImg = img;
+          const h = document.getElementById('spc-empty-hint');
+          if (h) h.textContent = `تم تحميل الصورة: ${f.name} (${img.width}×${img.height})`;
+          renderSpectral();
+        };
+        img.src = URL.createObjectURL(f);
+      });
+      document.querySelectorAll('.spc-mode').forEach(btn => {
+        btn.addEventListener('click', () => {
+          spcMode = btn.dataset.mode;
+          document.querySelectorAll('.spc-mode').forEach(b => {
+            b.className = b === btn
+              ? 'spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950'
+              : 'spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 border border-slate-700 text-slate-200';
+          });
+          renderSpectral();
+        });
+      });
+      const sl = document.getElementById('spc-thresh');
+      if (sl) sl.addEventListener('input', () => {
+        document.getElementById('spc-thresh-val').textContent = sl.value + '%';
+        renderSpectral();
+      });
+      const dl = document.getElementById('spc-download-btn');
+      if (dl) dl.addEventListener('click', () => {
+        const canvas = document.getElementById('spc-canvas');
+        if (!canvas) return;
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = `orbitlink_spectral_${spcMode}.png`;
+        a.click();
+      });
+      renderSpectral();
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
+  </script>
+</body>
+</html>
