@@ -3460,10 +3460,10 @@
       const moonLon = norm360(Math.atan2(yhM, xhM) * RAD);
       const moonLat = Math.atan2(zhM, Math.hypot(xhM, yhM)) * RAD;
       const moonPos = eclToAltAz(moonLon, moonLat, now, lat, lon);
-      skyBodies.push({ label: 'القمر', icon: phase.icon, color: '#e0f2fe', alt: moonPos.alt, az: moonPos.az, size: 9, glow: true });
       const elong = norm360(moonLon - sunLon);
       const illum = Math.round(((1 - Math.cos(elong * DEG)) / 2) * 100);
       const phase = moonPhaseName(elong / 360);
+      skyBodies.push({ label: 'القمر', icon: phase.icon, color: '#e0f2fe', alt: moonPos.alt, az: moonPos.az, size: 9, glow: true });
 
       const smGrid = document.getElementById('pl-sun-moon-grid');
       if (smGrid) {
