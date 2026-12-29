@@ -118,6 +118,9 @@
     ::-webkit-scrollbar-track { background: #070d1a; }
     ::-webkit-scrollbar-thumb { background: #263859; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #38bdf8; }
+    /* Smooth Android WebView performance */
+    #map-container svg, #world-map { touch-action: none; }
+    .tab-panel { will-change: auto; }
   </style>
 </head>
 <body class="antialiased selection:bg-sky-500/30">
@@ -1600,9 +1603,12 @@
 
     function attachGlobeDrag() {
       let dragging = false, startPos = null, startRot = null;
+      svgMap.style('touch-action', 'none');
       svgMap.on('pointerdown', (e) => {
         if (state.projectionMode !== 'globe') return;
         dragging = true; startPos = [e.clientX, e.clientY]; startRot = [...state.globeRotation];
+        // Stop auto-tracking so the globe stays where you spin it!
+        if (state.autoCenterGlobe) { state.autoCenterGlobe = false; }
       });
       window.addEventListener('pointermove', (e) => {
         if (!dragging || state.projectionMode !== 'globe') return;
@@ -2465,12 +2471,22 @@
       updateFrame(true);
     }
 
+    let __lastUiDrawMs = 0;
+    let __lastPassTickMs = 0;
     function tick(nowMs) {
-      const dt = Math.min(100, nowMs - state.lastFrameMs);
+      const dt = Math.min(120, nowMs - state.lastFrameMs);
       state.lastFrameMs = nowMs;
       if (state.simPlaying) state.simTimeMs += dt * state.simSpeed;
-      refreshPassPredictions(false);
-      updateFrame(false);
+      // Pause heavy redraws on tabs that don't need 60fps animation
+      const interval = (state.activeTab === 'tracker') ? 260 : (state.activeTab === 'comms' || state.activeTab === 'catalog' ? 800 : 1800);
+      if (nowMs - __lastUiDrawMs >= interval) {
+        __lastUiDrawMs = nowMs;
+        updateFrame(false);
+      }
+      if (nowMs - __lastPassTickMs >= 5000) {
+        __lastPassTickMs = nowMs;
+        refreshPassPredictions(false);
+      }
       requestAnimationFrame(tick);
     }
 
