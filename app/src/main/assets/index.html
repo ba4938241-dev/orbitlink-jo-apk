@@ -2603,7 +2603,10 @@
       const speedGrp = document.getElementById('sim-speed-group');
       if (speedGrp) speedGrp.classList.toggle('hidden', ['explore','thermal','spectral','planets','weather'].includes(tabId));
       if (tabId === 'planets' && typeof renderPlanetsTab === 'function') renderPlanetsTab();
-      if (tabId === 'weather' && typeof fetchWeatherTab === 'function' && !window.__wxLoadedFor) fetchWeatherTab();
+      if (tabId === 'weather' && typeof fetchWeatherTab === 'function') {
+        const key = (typeof locState !== 'undefined') ? `${locState.lat.toFixed(2)},${locState.lon.toFixed(2)}` : '';
+        if (window.__wxLoadedFor !== key) fetchWeatherTab();
+      }
       if (tabId === 'tracker') initMap();
       if (tabId === 'catalog') { renderFleetTable(); renderComparisonCharts(); }
       if (tabId === 'comms') renderPassProfile();
@@ -3268,7 +3271,7 @@
       const ctx = canvas.getContext('2d');
       const W = canvas.width, H = canvas.height;
       const cx = W / 2, cy = H / 2;
-      const R = Math.min(W, H) * 0.42;
+      const R = Math.min(W, H) * 0.39;
 
       ctx.clearRect(0, 0, W, H);
 
@@ -3406,17 +3409,32 @@
           ctx.stroke();
         }
 
-        // Offset label gently if close to another body
-        let ly = y + (b.icon ? 18 : 15);
-        for (const p of placed) {
-          if (Math.hypot(x - p.x, ly - p.y) < 16) ly -= 28;
+        // Smart de-overlap: keep Arabic labels crisp and separated even near horizon clusters
+        let lx = x;
+        let ly = y + (b.icon ? 19 : 15);
+        if (lx > cx + R - 26) lx = cx + R - 26;
+        if (lx < cx - R + 26) lx = cx - R + 26;
+        if (ly > cy + R - 10) ly = y - 13;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          let collided = false;
+          for (const p of placed) {
+            if (Math.abs(lx - p.x) < 38 && Math.abs(ly - p.y) < 14) {
+              ly += (ly <= cy ? 15 : -15);
+              collided = true;
+            }
+          }
+          if (!collided) break;
         }
-        placed.push({ x, y: ly });
+        placed.push({ x: lx, y: ly });
 
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
+        // Subtle dark pill behind label for maximum readability on both day & night backgrounds
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.strokeText(b.label, lx, ly);
         ctx.fillStyle = isUp ? '#f8fafc' : '#94a3b8';
-        ctx.fillText(b.label, x, ly);
+        ctx.fillText(b.label, lx, ly);
         ctx.restore();
       });
     }
@@ -3498,15 +3516,19 @@
           const visible = pos.alt > 2;
           if (visible) upCount++;
           skyBodies.push({ label: el.name, icon: '', color: el.color, alt: pos.alt, az: pos.az, size: 6.5, glow: false });
-          const skyNote = visible
-            ? (sunPos.alt > -2 ? `فوق الأفق جهة ${compassAr(pos.az)} (تظهر أوضح بعد الغروب)` : `ظاهر الآن ✅ — اطلع جهة ${compassAr(pos.az)}`)
-            : 'مختفي تحت الأفق حالياً';
+          const sepSun = Math.abs(((pLon - sunLon + 540) % 360) - 180);
+          const nearSun = sepSun < 12;
+          const skyNote = nearSun
+            ? `مخفي بسبب قربه الشديد من الشمس (${sepSun.toFixed(0)}° فقط)`
+            : visible
+              ? (sunPos.alt > -2 ? `فوق الأفق جهة ${compassAr(pos.az)} (تظهر أوضح بعد الغروب)` : `ظاهر الآن ✅ — اطلع جهة ${compassAr(pos.az)}`)
+              : 'مختفي تحت الأفق حالياً';
           return `<div class="stat-card p-3 space-y-1 ${visible ? 'border-emerald-400/40' : 'opacity-80'}">
             <div class="flex items-center justify-between">
               <span class="font-extrabold text-white text-sm inline-flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-full" style="background:${el.color}"></span>${el.name}
               </span>
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${visible ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">${visible ? 'فوق الأفق' : 'غير ظاهر'}</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${nearSun ? 'bg-amber-500/20 text-amber-300' : visible ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">${nearSun ? 'قريب من الشمس' : visible ? 'فوق الأفق' : 'غير ظاهر'}</span>
             </div>
             <div class="text-xs ${visible ? 'text-emerald-200 font-semibold' : 'text-slate-400'}">${skyNote}</div>
             <div class="mono text-[10px] text-slate-400">الارتفاع: ${pos.alt.toFixed(1)}° • الاتجاه: ${pos.az.toFixed(0)}° • ${el.note}</div>
