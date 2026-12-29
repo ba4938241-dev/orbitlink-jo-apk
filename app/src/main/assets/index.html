@@ -852,6 +852,11 @@
           <button id="loc-pan-w" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold">غرب ►</button>
         </div>
 
+        <!-- Direct bridge: send current satellite map tiles straight into Spectral Lab -->
+        <button id="loc-analyze-spectral-btn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/15">
+          <span>حلّل هذه المنطقة طيفياً (سحب مباشر للخريطة)</span>
+        </button>
+
         <p class="text-[11px] text-amber-200/90 leading-relaxed">
           ملاحظة صريحة: لا يوجد بث فيديو مباشر (CCTV) عام من الأقمار الصناعية لشوارع محددة؛ هذه صور أقمار صناعية حقيقية عالية الدقة محدّثة دورياً، مع مواقع الأقمار الحية فوق المكان الآن بالأسفل.
         </p>
@@ -940,6 +945,19 @@
         </div>
       </div>
 
+      <!-- Real 24-Hour Soil & Air Temperature Trend -->
+      <div class="panel p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          <h3 class="text-sm font-extrabold text-white">تغيّر حرارة التربة والهواء خلال 24 ساعة (حقيقي)</h3>
+          <div class="flex items-center gap-3 text-[10px]">
+            <span class="inline-flex items-center gap-1 text-amber-300"><span class="w-2 h-2 rounded-full bg-amber-400"></span>سطح التربة</span>
+            <span class="inline-flex items-center gap-1 text-sky-300"><span class="w-2 h-2 rounded-full bg-sky-400"></span>الهواء (2م)</span>
+          </div>
+        </div>
+        <div id="thm-24h-chart" class="w-full h-36 flex items-center justify-center text-xs text-slate-400">اضغط «جلب البيانات الآن» لعرض منحنى 24 ساعة.</div>
+        <div id="thm-24h-stats" class="flex flex-wrap justify-between gap-2 text-[11px] text-slate-400 mono"></div>
+      </div>
+
       <!-- Field Survey Logger & CSV Export -->
       <div class="panel p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
@@ -974,12 +992,15 @@
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 class="text-base sm:text-lg font-extrabold text-white">مختبر تحليل صور الأقمار الصناعية والمعادن (Spectral Lab)</h2>
-            <p class="text-xs text-slate-400 mt-0.5">ارفع أي صورة قمر صناعي (من Copernicus أو Google Earth أو لقطة شاشة) ليحسب المتصفح فوراً مؤشرات أكاسيد الحديد، الرطوبة/النبات، والسطوع الصخري على كل بكسل.</p>
+            <p class="text-xs text-slate-400 mt-0.5">تأخذ صورة أرض حقيقية من فوق وتلوّن لك الفروقات اللونية (الحديد/الأكسدة، الخضار/الرطوبة، والصخور الفاتحة). تذكير صريح: هذه مؤشرات ألوان سطحية فقط، وليست كاشف ذهب أو أشعة تحت الأرض.</p>
           </div>
-          <label class="cursor-pointer px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shrink-0">
-            رفع صورة للتحليل
-            <input id="spc-file-input" type="file" accept="image/*" class="hidden" />
-          </label>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button id="spc-pull-map-btn" type="button" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs">سحب صورة الخريطة الحالية</button>
+            <label class="cursor-pointer px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">
+              رفع صورة للتحليل
+              <input id="spc-file-input" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
         </div>
 
         <div class="flex flex-wrap gap-1.5">
@@ -1002,7 +1023,8 @@
           <div class="rounded-xl overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center min-h-[260px]">
             <canvas id="spc-canvas" class="max-w-full h-auto block"></canvas>
           </div>
-          <p id="spc-empty-hint" class="text-center text-xs text-slate-400 mt-2">تم توليد مشهد تجريبي أو يمكنك الضغط على «رفع صورة للتحليل» لاختيار لقطة قمر صناعي من هاتفك.</p>
+          <p id="spc-mode-explain" class="text-center text-[11px] font-semibold text-sky-300 mt-2">الألوان الأصلية: تعرض صورة القمر الصناعي كما هي بدون تعديل.</p>
+          <p id="spc-empty-hint" class="text-center text-xs text-slate-400 mt-2">اضغط «سحب صورة الخريطة الحالية» لتحليل أرض حقيقية فوراً، أو ارفع لقطة قمر صناعي (لا تستخدم صور أشخاص لأن الأداة تحسب ألوان التربة فقط).</p>
         </div>
 
         <div class="panel p-4 space-y-3 text-xs">
@@ -2573,6 +2595,7 @@
           const tx = ((center.x + dx) % (center.max + 1) + (center.max + 1)) % (center.max + 1);
           const ty = Math.max(0, Math.min(center.max, center.y + dy));
           const img = document.createElement('img');
+          img.crossOrigin = 'anonymous';
           img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
           img.alt = '';
           img.loading = 'eager';
@@ -2819,7 +2842,7 @@
       if (lbl) lbl.textContent = `الموقع الحالي: ${name} (${lat.toFixed(4)}°, ${lon.toFixed(4)}°)`;
       if (status) status.textContent = 'جاري جلب قراءات السطح والتربة وشبكة 3×3 من Open-Meteo...';
 
-      const mainUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,surface_pressure,cloud_cover,shortwave_radiation,soil_temperature_0cm,soil_temperature_6cm,soil_temperature_18cm,soil_temperature_54cm,soil_moisture_0_to_1cm,soil_moisture_3_to_9cm,soil_moisture_9_to_27cm&timezone=auto`;
+      const mainUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,surface_pressure,cloud_cover,shortwave_radiation,soil_temperature_0cm,soil_temperature_6cm,soil_temperature_18cm,soil_temperature_54cm,soil_moisture_0_to_1cm,soil_moisture_3_to_9cm,soil_moisture_9_to_27cm&hourly=temperature_2m,soil_temperature_0cm&forecast_days=1&timezone=auto`;
       try {
         const res = await fetch(mainUrl, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP');
@@ -2853,7 +2876,10 @@
           const bData = await batchRes.json();
           if (Array.isArray(bData)) temps = bData.map(x => (x.current && x.current.soil_temperature_0cm != null) ? x.current.soil_temperature_0cm : (c.soil_temperature_0cm ?? 0));
         }
+        // Sync center cell with main surface reading so the 3x3 card and headline always match exactly
+        if (c.soil_temperature_0cm != null) temps[4] = c.soil_temperature_0cm;
         const avg = temps.reduce((a, b) => a + b, 0) / temps.length;
+        renderThermal24hChart(data.hourly);
         const centerTemp = temps[4];
         const delta = centerTemp - avg;
         const gridEl = document.getElementById('thm-grid');
@@ -2984,8 +3010,88 @@
       if (pctEl) pctEl.textContent = (above / total * 100).toFixed(1) + '%';
     }
 
+
+    function renderThermal24hChart(hourly) {
+      const box = document.getElementById('thm-24h-chart');
+      const stats = document.getElementById('thm-24h-stats');
+      if (!box) return;
+      if (!hourly || !Array.isArray(hourly.soil_temperature_0cm) || !hourly.soil_temperature_0cm.length) {
+        box.textContent = 'لا توجد بيانات ساعية متاحة حالياً.';
+        return;
+      }
+      const sArr = hourly.soil_temperature_0cm.slice(0, 24).map(v => v ?? 0);
+      const aArr = (hourly.temperature_2m || sArr).slice(0, 24).map(v => v ?? 0);
+      const times = (hourly.time || []).slice(0, 24);
+      const all = sArr.concat(aArr);
+      const minV = Math.floor(Math.min(...all) - 1);
+      const maxV = Math.ceil(Math.max(...all) + 1);
+      const range = Math.max(1, maxV - minV);
+      const W = 320, H = 120, padL = 28, padR = 8, padT = 10, padB = 20;
+      const xAt = i => padL + (i / Math.max(1, sArr.length - 1)) * (W - padL - padR);
+      const yAt = v => padT + (1 - (v - minV) / range) * (H - padT - padB);
+      const sPts = sArr.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
+      const aPts = aArr.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
+      const midT = times[12] ? times[12].slice(11, 16) : '12:00';
+      const endT = times[23] ? times[23].slice(11, 16) : '23:00';
+      const begT = times[0] ? times[0].slice(11, 16) : '00:00';
+      box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-full">
+        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="#1e293b" stroke-dasharray="3 3"/>
+        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#334155"/>
+        <text x="2" y="${padT + 4}" fill="#94a3b8" font-size="9">${maxV}°</text>
+        <text x="2" y="${H - padB + 2}" fill="#94a3b8" font-size="9">${minV}°</text>
+        <text x="${padL}" y="${H - 4}" fill="#64748b" font-size="8.5">${begT}</text>
+        <text x="${(padL + W - padR)/2 - 12}" y="${H - 4}" fill="#64748b" font-size="8.5">${midT}</text>
+        <text x="${W - padR - 24}" y="${H - 4}" fill="#64748b" font-size="8.5">${endT}</text>
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${aPts}" opacity="0.85"/>
+        <polyline fill="none" stroke="#fbbf24" stroke-width="2.4" points="${sPts}"/>
+      </svg>`;
+      if (stats) {
+        stats.innerHTML = `<span>أقل حرارة تربة: <strong class="text-sky-300">${Math.min(...sArr).toFixed(1)}°C</strong></span><span>أعلى حرارة تربة: <strong class="text-amber-300">${Math.max(...sArr).toFixed(1)}°C</strong></span>`;
+      }
+    }
+
+    async function pullCurrentMapToSpectral() {
+      const hint = document.getElementById('spc-empty-hint');
+      const { lat, lon, zoom, name } = (typeof locState !== 'undefined') ? locState : { lat: 32.0392, lon: 35.7272, zoom: 14, name: 'السلط، الأردن' };
+      switchTab('spectral');
+      if (hint) hint.textContent = `جاري سحب صور القمر الصناعي الحقيقية لمنطقة «${name}»...`;
+      try {
+        const center = latLonToTile(lat, lon, zoom);
+        const off = document.createElement('canvas');
+        off.width = 768; off.height = 768;
+        const ctx = off.getContext('2d');
+        const tasks = [];
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const tx = ((center.x + dx) % (center.max + 1) + (center.max + 1)) % (center.max + 1);
+            const ty = Math.max(0, Math.min(center.max, center.y + dy));
+            const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${ty}/${tx}`;
+            tasks.push(new Promise((resolve) => {
+              const im = new Image();
+              im.crossOrigin = 'anonymous';
+              im.onload = () => { ctx.drawImage(im, (dx + 1) * 256, (dy + 1) * 256, 256, 256); resolve(true); };
+              im.onerror = () => resolve(false);
+              im.src = url;
+            }));
+          }
+        }
+        const results = await Promise.all(tasks);
+        const okCount = results.filter(Boolean).length;
+        if (okCount === 0) throw new Error('no_tiles');
+        spcSourceImg = off;
+        if (hint) hint.textContent = `✓ تم سحب صورة القمر الصناعي الحقيقية لمنطقة «${name}» (${lat.toFixed(4)}°, ${lon.toFixed(4)}° • Zoom ${zoom})`;
+        renderSpectral();
+      } catch (err) {
+        if (hint) hint.textContent = 'تعذّر سحب بلاطات الخريطة تلقائياً (تأكد من الاتصال أو استخدم «رفع صورة للتحليل»).';
+      }
+    }
+
     function bindGeoLabEvents() {
       // Thermal lab
+      const mapBridge1 = document.getElementById('loc-analyze-spectral-btn');
+      if (mapBridge1) mapBridge1.addEventListener('click', pullCurrentMapToSpectral);
+      const mapBridge2 = document.getElementById('spc-pull-map-btn');
+      if (mapBridge2) mapBridge2.addEventListener('click', pullCurrentMapToSpectral);
       const fb = document.getElementById('thm-fetch-btn');
       if (fb) fb.addEventListener('click', fetchThermalLab);
       const sb = document.getElementById('thm-save-point-btn');
@@ -3029,6 +3135,15 @@
       document.querySelectorAll('.spc-mode').forEach(btn => {
         btn.addEventListener('click', () => {
           spcMode = btn.dataset.mode;
+          const me = document.getElementById('spc-mode-explain');
+          const explains = {
+            rgb: 'الألوان الأصلية: تعرض صورة القمر الصناعي كما هي بدون تعديل.',
+            iron: 'أكاسيد الحديد: يبرز التربة والصخور التي يميل لونها للأحمر أو البني المؤكسد (مؤشر بصري فقط).',
+            vari: 'نبات / رطوبة: يبرز المناطق الخضراء أو الرطبة فوق السطح.',
+            albedo: 'سطوع الصخور والتربة: يوضح المناطق الفاتحة/الصخرية مقابل الداكنة.',
+            ironbow: 'خريطة ألوان حرارية: تلوين بصري لسطوع الصورة لتسهيل ملاحظة الفروقات بالعين.'
+          };
+          if (me) me.textContent = explains[spcMode] || '';
           document.querySelectorAll('.spc-mode').forEach(b => {
             b.className = b === btn
               ? 'spc-mode px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950'
