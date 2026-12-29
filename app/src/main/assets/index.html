@@ -179,35 +179,43 @@
       </div>
     </div>
 
-    <!-- Navigation Tabs -->
-    <nav class="max-w-7xl mx-auto px-3 sm:px-5 flex items-center gap-0.5 overflow-x-auto border-t border-slate-800/50">
-      <button data-tab="tracker" class="tab-btn active whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
-        <i data-lucide="globe" class="w-3.5 h-3.5"></i>
-        الرصد الحي
+    <!-- Navigation Tabs: clean 3x3 grid on mobile (all 9 tools visible at once, zero side-scrolling) -->
+    <nav class="max-w-7xl mx-auto px-2.5 sm:px-5 py-2 border-t border-slate-800/50 grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-1.5">
+      <button data-tab="tracker" class="tab-btn active flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight">
+        <i data-lucide="globe" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>الرصد الحي</span>
       </button>
-      <button data-tab="catalog" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
-        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-        الأسطول والمقارنة
+      <button data-tab="catalog" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight">
+        <i data-lucide="layers" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>الأسطول</span>
       </button>
-      <button data-tab="comms" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
-        <i data-lucide="radio" class="w-3.5 h-3.5"></i>
-        الرادار وتخطيط الاتصال
+      <button data-tab="comms" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight">
+        <i data-lucide="radio" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>الرادار</span>
       </button>
-      <button data-tab="specs" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold">
-        <i data-lucide="database" class="w-3.5 h-3.5"></i>
-        TLE والمحطة الأرضية
+      <button data-tab="explore" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight text-amber-300">
+        <i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>الخريطة</span>
       </button>
-      <button data-tab="explore" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold text-amber-300">
-        <i data-lucide="search" class="w-3.5 h-3.5"></i>
-        خريطة الموقع المباشرة
+      <button data-tab="planets" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight text-indigo-300">
+        <i data-lucide="moon" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>الكواكب</span>
       </button>
-      <button data-tab="thermal" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold text-rose-300">
-        <i data-lucide="flame" class="w-3.5 h-3.5"></i>
-        المختبر الحراري والتربة
+      <button data-tab="weather" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight text-cyan-300">
+        <i data-lucide="cloud-sun" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>الطقس</span>
       </button>
-      <button data-tab="spectral" class="tab-btn whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold text-emerald-300">
-        <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
-        تحليل الأطياف والمعادن
+      <button data-tab="thermal" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight text-rose-300">
+        <i data-lucide="flame" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>الحراري</span>
+      </button>
+      <button data-tab="spectral" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight text-emerald-300">
+        <i data-lucide="scan-line" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>تحليل الألوان</span>
+      </button>
+      <button data-tab="specs" class="tab-btn flex flex-col sm:flex-row items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-[11px] font-bold text-center leading-tight">
+        <i data-lucide="settings" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>موقعك / TLE</span>
       </button>
     </nav>
   </header>
@@ -1040,6 +1048,84 @@
       </div>
     </section>
 
+
+    <!-- TAB 8: SKY & PLANETS (100% offline astronomy math for current location) -->
+    <section id="tab-planets" class="tab-panel hidden space-y-4">
+      <div class="panel p-4 sm:p-5 space-y-3 border border-indigo-500/25">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">السماء والكواكب الآن (بدون إنترنت)</h2>
+            <p id="pl-loc-label" class="text-xs text-slate-400 mt-0.5">حسب موقعك الحالي — يحسب لك أين تنظر في السماء بالعين المجردة الآن.</p>
+          </div>
+          <button id="pl-refresh-btn" type="button" class="px-3.5 py-2 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-extrabold text-xs shrink-0">تحديث الآن</button>
+        </div>
+        <div id="pl-summary-bar" class="rounded-xl bg-indigo-950/40 border border-indigo-500/25 p-3 text-xs text-indigo-100">
+          جاري حساب مواقع الشمس والقمر والكواكب فوقك...
+        </div>
+      </div>
+
+      <!-- Sun & Moon Highlight -->
+      <div id="pl-sun-moon-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+      <!-- 5 Naked-Eye Planets -->
+      <div class="panel p-4 space-y-3">
+        <h3 class="text-sm font-extrabold text-white border-b border-slate-800 pb-2">الكواكب الخمسة المرئية بالعين المجردة</h3>
+        <div id="pl-planets-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          قاعدة بسيطة: أي كوكب مكتوب عنده <strong class="text-emerald-300">«ظاهر الآن ✅»</strong> يعني هو فوق الأفق الآن. بالنهار ضوء الشمس يخفي الكواكب، فأفضل وقت لمشاهدتها هو بعد الغروب أو قبل الشروق.
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 9: LIVE WEATHER (Open-Meteo for current location) -->
+    <section id="tab-weather" class="tab-panel hidden space-y-4">
+      <div class="panel p-4 sm:p-5 space-y-3 border border-cyan-500/25">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">حالة الطقس المباشرة</h2>
+            <p id="wx-loc-label" class="text-xs text-slate-400 mt-0.5">يستخدم نفس الموقع المختار في التطبيق أو موقعك بالـ GPS.</p>
+          </div>
+          <button id="wx-refresh-btn" type="button" class="px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs shrink-0">تحديث الطقس</button>
+        </div>
+
+        <div id="wx-sky-badge" class="rounded-xl bg-slate-900/90 border border-slate-700 p-3 text-xs text-slate-200">
+          اضغط «تحديث الطقس» أو انتظر لحظة لجلب حالة الجو الحقيقية...
+        </div>
+      </div>
+
+      <!-- Current Weather Hero -->
+      <div id="wx-current-card" class="panel p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <div id="wx-icon" class="text-4xl">⛅</div>
+            <div>
+              <div id="wx-temp" class="mono text-3xl sm:text-4xl font-extrabold text-white">--°C</div>
+              <div id="wx-desc" class="text-xs text-cyan-300 font-bold mt-0.5">--</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs flex-1 max-w-md">
+            <div class="stat-card p-2.5 text-center"><div class="text-slate-400 text-[10px]">المحسوسة</div><div id="wx-feels" class="mono font-bold text-white mt-0.5">--</div></div>
+            <div class="stat-card p-2.5 text-center"><div class="text-slate-400 text-[10px]">الرطوبة</div><div id="wx-hum" class="mono font-bold text-sky-300 mt-0.5">--</div></div>
+            <div class="stat-card p-2.5 text-center"><div class="text-slate-400 text-[10px]">الرياح</div><div id="wx-wind" class="mono font-bold text-emerald-300 mt-0.5">--</div></div>
+            <div class="stat-card p-2.5 text-center"><div class="text-slate-400 text-[10px]">الغيوم</div><div id="wx-clouds" class="mono font-bold text-slate-200 mt-0.5">--</div></div>
+            <div class="stat-card p-2.5 text-center"><div class="text-slate-400 text-[10px]">الشروق</div><div id="wx-sunrise" class="mono font-bold text-amber-300 mt-0.5">--</div></div>
+            <div class="stat-card p-2.5 text-center"><div class="text-slate-400 text-[10px]">الغروب</div><div id="wx-sunset" class="mono font-bold text-orange-300 mt-0.5">--</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Next 24 Hours -->
+      <div class="panel p-4 space-y-2.5">
+        <h3 class="text-sm font-extrabold text-white border-b border-slate-800 pb-2">توقعات الساعات القادمة (24 ساعة)</h3>
+        <div id="wx-hourly" class="flex gap-2 overflow-x-auto pb-1"></div>
+      </div>
+
+      <!-- Next 5 Days -->
+      <div class="panel p-4 space-y-2.5">
+        <h3 class="text-sm font-extrabold text-white border-b border-slate-800 pb-2">توقعات الأيام الخمسة القادمة</h3>
+        <div id="wx-daily" class="divide-y divide-slate-800/70"></div>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -2501,7 +2587,9 @@
       const sharedHdr = document.getElementById('shared-sat-header');
       if (sharedHdr) sharedHdr.classList.toggle('hidden', tabId !== 'tracker');
       const speedGrp = document.getElementById('sim-speed-group');
-      if (speedGrp) speedGrp.classList.toggle('hidden', ['explore','thermal','spectral'].includes(tabId));
+      if (speedGrp) speedGrp.classList.toggle('hidden', ['explore','thermal','spectral','planets','weather'].includes(tabId));
+      if (tabId === 'planets' && typeof renderPlanetsTab === 'function') renderPlanetsTab();
+      if (tabId === 'weather' && typeof fetchWeatherTab === 'function' && !window.__wxLoadedFor) fetchWeatherTab();
       if (tabId === 'tracker') initMap();
       if (tabId === 'catalog') { renderFleetTable(); renderComparisonCharts(); }
       if (tabId === 'comms') renderPassProfile();
@@ -3086,12 +3174,283 @@
       }
     }
 
+
+    // =========================================================================
+    // TAB 8: SKY & PLANETS (Real Keplerian J2000 + Lunar Phase, 100% offline)
+    // =========================================================================
+    const DEG = Math.PI / 180;
+    const RAD = 180 / Math.PI;
+    function norm360(a) { return ((a % 360) + 360) % 360; }
+    function toJulianDay(date) { return date.getTime() / 86400000 + 2440587.5; }
+    function compassAr(az) {
+      const dirs = ['الشمال', 'شمال شرق', 'الشرق', 'جنوب شرق', 'الجنوب', 'جنوب غرب', 'الغرب', 'شمال غرب'];
+      return dirs[Math.round(norm360(az) / 45) % 8];
+    }
+    function solveKepler(M, e) {
+      let E = M;
+      for (let i = 0; i < 6; i++) E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+      return E;
+    }
+    function helioEclipticXYZ(el, d) {
+      const N = norm360(el.N0 + el.N1 * d) * DEG;
+      const i = (el.i0 + el.i1 * d) * DEG;
+      const w = norm360(el.w0 + el.w1 * d) * DEG;
+      const a = el.a0 + el.a1 * d;
+      const e = el.e0 + el.e1 * d;
+      const M = norm360(el.M0 + el.M1 * d) * DEG;
+      const E = solveKepler(M, e);
+      const xv = a * (Math.cos(E) - e);
+      const yv = a * Math.sqrt(1 - e * e) * Math.sin(E);
+      const v = Math.atan2(yv, xv);
+      const r = Math.hypot(xv, yv);
+      const xh = r * (Math.cos(N) * Math.cos(v + w) - Math.sin(N) * Math.sin(v + w) * Math.cos(i));
+      const yh = r * (Math.sin(N) * Math.cos(v + w) + Math.cos(N) * Math.sin(v + w) * Math.cos(i));
+      const zh = r * Math.sin(v + w) * Math.sin(i);
+      return [xh, yh, zh];
+    }
+    function eclToAltAz(lonDeg, latDeg, date, obsLat, obsLon) {
+      const d = toJulianDay(date) - 2451543.5;
+      const obl = (23.4393 - 3.563e-7 * d) * DEG;
+      const l = lonDeg * DEG, b = latDeg * DEG;
+      const x = Math.cos(b) * Math.cos(l);
+      const y = Math.cos(b) * Math.sin(l);
+      const z = Math.sin(b);
+      const xeq = x;
+      const yeq = y * Math.cos(obl) - z * Math.sin(obl);
+      const zeq = y * Math.sin(obl) + z * Math.cos(obl);
+      const ra = Math.atan2(yeq, xeq);
+      const dec = Math.asin(Math.max(-1, Math.min(1, zeq)));
+      const gmst = norm360(280.46061837 + 360.98564736629 * (toJulianDay(date) - 2451545.0));
+      const lst = norm360(gmst + obsLon) * DEG;
+      const ha = lst - ra;
+      const latR = obsLat * DEG;
+      const sinAlt = Math.sin(dec) * Math.sin(latR) + Math.cos(dec) * Math.cos(latR) * Math.cos(ha);
+      const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt))) * RAD;
+      const yAz = -Math.sin(ha) * Math.cos(dec);
+      const xAz = Math.sin(dec) * Math.cos(latR) - Math.cos(dec) * Math.sin(latR) * Math.cos(ha);
+      const az = norm360(Math.atan2(yAz, xAz) * RAD);
+      return { alt, az };
+    }
+    const PLANET_ELS = [
+      { key: 'mercury', name: 'عطارد', color: '#cbd5e1', N0: 48.3313, N1: 3.24587e-5, i0: 7.0047, i1: 5.0e-8, w0: 29.1241, w1: 1.01444e-5, a0: 0.387098, a1: 0, e0: 0.205635, e1: 5.59e-10, M0: 168.6562, M1: 4.0923344368, note: 'قريب جداً من الشمس' },
+      { key: 'venus', name: 'الزهرة', color: '#fde68a', N0: 76.6799, N1: 2.46590e-5, i0: 3.3946, i1: 2.75e-8, w0: 54.8910, w1: 1.38374e-5, a0: 0.723330, a1: 0, e0: 0.006773, e1: -1.302e-9, M0: 48.0052, M1: 1.6021302244, note: 'ألمع كوكب بالسماء' },
+      { key: 'mars', name: 'المريخ', color: '#f87171', N0: 49.5574, N1: 2.11081e-5, i0: 1.8497, i1: -1.78e-8, w0: 286.5016, w1: 2.92961e-5, a0: 1.523688, a1: 0, e0: 0.093405, e1: 2.516e-9, M0: 18.6021, M1: 0.5240207766, note: 'لونه مائل للأحمر' },
+      { key: 'jupiter', name: 'المشتري', color: '#fdba74', N0: 100.4542, N1: 2.76854e-5, i0: 1.3030, i1: -1.557e-7, w0: 273.8777, w1: 1.64505e-5, a0: 5.20256, a1: 0, e0: 0.048498, e1: 4.469e-9, M0: 19.8950, M1: 0.0830853001, note: 'كبير ولامع جداً' },
+      { key: 'saturn', name: 'زحل', color: '#fcd34d', N0: 113.6634, N1: 2.38980e-5, i0: 2.4886, i1: -1.081e-7, w0: 339.3939, w1: 2.97661e-5, a0: 9.55475, a1: 0, e0: 0.055546, e1: -9.499e-9, M0: 316.9670, M1: 0.0334442282, note: 'مشهور بحلقاته' }
+    ];
+    function moonPhaseName(ageFrac) {
+      if (ageFrac < 0.03 || ageFrac > 0.97) return { name: 'محاق (مظلم)', icon: '🌑' };
+      if (ageFrac < 0.22) return { name: 'هلال أول الشهر', icon: '🌒' };
+      if (ageFrac < 0.28) return { name: 'تربيع أول (نصف مضيء)', icon: '🌓' };
+      if (ageFrac < 0.47) return { name: 'أحدب متزايد', icon: '🌔' };
+      if (ageFrac < 0.53) return { name: 'بدر مكتمل', icon: '🌕' };
+      if (ageFrac < 0.72) return { name: 'أحدب متناقص', icon: '🌖' };
+      if (ageFrac < 0.78) return { name: 'تربيع أخير (نصف مضيء)', icon: '🌗' };
+      return { name: 'هلال آخر الشهر', icon: '🌘' };
+    }
+    function renderPlanetsTab() {
+      const lat = (typeof locState !== 'undefined') ? locState.lat : 32.0355;
+      const lon = (typeof locState !== 'undefined') ? locState.lon : 35.7280;
+      const name = (typeof locState !== 'undefined') ? locState.name : 'السلط، الأردن';
+      const lbl = document.getElementById('pl-loc-label');
+      if (lbl) lbl.textContent = `حسب موقعك: ${name} (${lat.toFixed(3)}°, ${lon.toFixed(3)}°) — يعمل بدون إنترنت.`;
+
+      const now = new Date();
+      const d = toJulianDay(now) - 2451543.5;
+
+      // Sun ecliptic longitude
+      const wS = norm360(282.9404 + 4.70935e-5 * d) * DEG;
+      const eS = 0.016709 - 1.151e-9 * d;
+      const MS = norm360(356.0470 + 0.9856002585 * d) * DEG;
+      const ES = MS + eS * Math.sin(MS) * (1 + eS * Math.cos(MS));
+      const xvS = Math.cos(ES) - eS, yvS = Math.sqrt(1 - eS * eS) * Math.sin(ES);
+      const sunLon = norm360(Math.atan2(yvS, xvS) * RAD + wS * RAD);
+      const rS = Math.hypot(xvS, yvS);
+      const xEarth = -rS * Math.cos(sunLon * DEG);
+      const yEarth = -rS * Math.sin(sunLon * DEG);
+      const sunPos = eclToAltAz(sunLon, 0, now, lat, lon);
+
+      // Moon position (approx 0.5° accuracy)
+      const NM = norm360(125.1228 - 0.0529538083 * d) * DEG;
+      const iM = 5.1454 * DEG;
+      const wM = norm360(318.0634 + 0.1643573223 * d) * DEG;
+      const MM = norm360(115.3654 + 13.0649929509 * d) * DEG;
+      const eM = 0.054900;
+      const EM = solveKepler(MM, eM);
+      const xvM = 60.2666 * (Math.cos(EM) - eM);
+      const yvM = 60.2666 * Math.sqrt(1 - eM * eM) * Math.sin(EM);
+      const vM = Math.atan2(yvM, xvM);
+      const rM = Math.hypot(xvM, yvM);
+      const xhM = rM * (Math.cos(NM) * Math.cos(vM + wM) - Math.sin(NM) * Math.sin(vM + wM) * Math.cos(iM));
+      const yhM = rM * (Math.sin(NM) * Math.cos(vM + wM) + Math.cos(NM) * Math.sin(vM + wM) * Math.cos(iM));
+      const zhM = rM * Math.sin(vM + wM) * Math.sin(iM);
+      const moonLon = norm360(Math.atan2(yhM, xhM) * RAD);
+      const moonLat = Math.atan2(zhM, Math.hypot(xhM, yhM)) * RAD;
+      const moonPos = eclToAltAz(moonLon, moonLat, now, lat, lon);
+      const elong = norm360(moonLon - sunLon);
+      const illum = Math.round(((1 - Math.cos(elong * DEG)) / 2) * 100);
+      const phase = moonPhaseName(elong / 360);
+
+      const smGrid = document.getElementById('pl-sun-moon-grid');
+      if (smGrid) {
+        const sunUp = sunPos.alt > 0;
+        const moonUp = moonPos.alt > 0;
+        smGrid.innerHTML = `
+          <div class="panel p-4 flex items-center justify-between gap-3 ${sunUp ? 'border-amber-400/40' : 'border-slate-800'}">
+            <div>
+              <div class="text-sm font-extrabold text-amber-300">☀️ الشمس</div>
+              <div class="text-xs mt-1 ${sunUp ? 'text-emerald-300 font-bold' : 'text-slate-400'}">${sunUp ? `فوق الأفق الآن — جهة ${compassAr(sunPos.az)}` : 'غابت (تحت الأفق حالياً)'}</div>
+              <div class="mono text-[11px] text-slate-400 mt-1">الارتفاع: ${sunPos.alt.toFixed(1)}° • الاتجاه: ${sunPos.az.toFixed(0)}°</div>
+            </div>
+          </div>
+          <div class="panel p-4 flex items-center justify-between gap-3 ${moonUp ? 'border-sky-400/40' : 'border-slate-800'}">
+            <div>
+              <div class="text-sm font-extrabold text-sky-200">${phase.icon} القمر — ${phase.name}</div>
+              <div class="text-xs mt-1 ${moonUp ? 'text-emerald-300 font-bold' : 'text-slate-400'}">${moonUp ? `ظاهر الآن ✅ — جهة ${compassAr(moonPos.az)}` : 'تحت الأفق حالياً'}</div>
+              <div class="mono text-[11px] text-slate-400 mt-1">الإضاءة: ${illum}% • الارتفاع: ${moonPos.alt.toFixed(1)}°</div>
+            </div>
+          </div>`;
+      }
+
+      const pGrid = document.getElementById('pl-planets-grid');
+      let upCount = 0;
+      if (pGrid) {
+        pGrid.innerHTML = PLANET_ELS.map(el => {
+          const [xp, yp, zp] = helioEclipticXYZ(el, d);
+          const gx = xp - xEarth, gy = yp - yEarth, gz = zp;
+          const pLon = norm360(Math.atan2(gy, gx) * RAD);
+          const pLat = Math.atan2(gz, Math.hypot(gx, gy)) * RAD;
+          const pos = eclToAltAz(pLon, pLat, now, lat, lon);
+          const visible = pos.alt > 2;
+          if (visible) upCount++;
+          const skyNote = visible
+            ? (sunPos.alt > -2 ? `فوق الأفق جهة ${compassAr(pos.az)} (تظهر أوضح بعد الغروب)` : `ظاهر الآن ✅ — اطلع جهة ${compassAr(pos.az)}`)
+            : 'مختفي تحت الأفق حالياً';
+          return `<div class="stat-card p-3 space-y-1 ${visible ? 'border-emerald-400/40' : 'opacity-80'}">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-white text-sm inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full" style="background:${el.color}"></span>${el.name}
+              </span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${visible ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">${visible ? 'فوق الأفق' : 'غير ظاهر'}</span>
+            </div>
+            <div class="text-xs ${visible ? 'text-emerald-200 font-semibold' : 'text-slate-400'}">${skyNote}</div>
+            <div class="mono text-[10px] text-slate-400">الارتفاع: ${pos.alt.toFixed(1)}° • الاتجاه: ${pos.az.toFixed(0)}° • ${el.note}</div>
+          </div>`;
+        }).join('');
+      }
+      const sumBar = document.getElementById('pl-summary-bar');
+      if (sumBar) {
+        sumBar.innerHTML = upCount > 0
+          ? `الآن فوق منطقتك <strong class="text-emerald-300">${upCount} من أصل 5 كواكب</strong>${sunPos.alt > 0 ? ' (حالياً نهار، فأفضل مشاهدة بالعين المجردة بعد غروب الشمس).' : ' — إذا السماء صافية تقدر تشوفها بعينك!'}`
+          : 'كل الكواكب الخمسة تحت الأفق في هذه اللحظة — جرّب بعد ساعات أو تفقد القمر فوق.';
+      }
+    }
+
+    // =========================================================================
+    // TAB 9: LIVE WEATHER (Open-Meteo, plain Arabic)
+    // =========================================================================
+    function wmoInfo(code) {
+      if (code === 0) return { text: 'سماء صافية', icon: '☀️' };
+      if (code <= 2) return { text: 'غائم جزئياً', icon: '⛅' };
+      if (code === 3) return { text: 'غائم كلياً', icon: '☁️' };
+      if (code === 45 || code === 48) return { text: 'ضباب', icon: '🌫️' };
+      if (code >= 51 && code <= 67) return { text: 'أمطار خفيفة إلى متوسطة', icon: '🌧️' };
+      if (code >= 71 && code <= 77) return { text: 'ثلوج', icon: '❄️' };
+      if (code >= 80 && code <= 82) return { text: 'زخات مطر', icon: '🌦️' };
+      if (code >= 95) return { text: 'عاصفة رعدية', icon: '⛈️' };
+      return { text: 'متقلب', icon: '🌤️' };
+    }
+    async function fetchWeatherTab() {
+      const lat = (typeof locState !== 'undefined') ? locState.lat : 32.0355;
+      const lon = (typeof locState !== 'undefined') ? locState.lon : 35.7280;
+      const name = (typeof locState !== 'undefined') ? locState.name : 'السلط، الأردن';
+      const lbl = document.getElementById('wx-loc-label');
+      const badge = document.getElementById('wx-sky-badge');
+      if (lbl) lbl.textContent = `الطقس الحالي في: ${name} (${lat.toFixed(3)}°, ${lon.toFixed(3)}°)`;
+      if (badge) badge.textContent = 'جاري جلب الطقس الحقيقي...';
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,cloud_cover,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5&timezone=auto`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP');
+        const data = await res.json();
+        const c = data.current || {};
+        const d = data.daily || {};
+        const h = data.hourly || {};
+        const info = wmoInfo(c.weather_code ?? 0);
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('wx-icon', info.icon);
+        setTxt('wx-temp', c.temperature_2m != null ? Math.round(c.temperature_2m) + '°C' : '--');
+        setTxt('wx-desc', info.text);
+        setTxt('wx-feels', c.apparent_temperature != null ? Math.round(c.apparent_temperature) + '°' : '--');
+        setTxt('wx-hum', c.relative_humidity_2m != null ? c.relative_humidity_2m + '%' : '--');
+        setTxt('wx-wind', c.wind_speed_10m != null ? Math.round(c.wind_speed_10m) + ' كم/س' : '--');
+        setTxt('wx-clouds', c.cloud_cover != null ? c.cloud_cover + '%' : '--');
+        setTxt('wx-sunrise', d.sunrise && d.sunrise[0] ? d.sunrise[0].slice(11, 16) : '--');
+        setTxt('wx-sunset', d.sunset && d.sunset[0] ? d.sunset[0].slice(11, 16) : '--');
+
+        const cld = c.cloud_cover ?? 50;
+        if (badge) {
+          if (cld <= 25 && (c.weather_code ?? 0) < 50) {
+            badge.className = 'rounded-xl bg-emerald-950/45 border border-emerald-500/35 p-3 text-xs text-emerald-200 font-bold';
+            badge.textContent = '✅ الجو صافي وممتاز لرصد النجوم والكواكب ومحطة الفضاء الليلة!';
+          } else if (cld <= 65 && (c.weather_code ?? 0) < 50) {
+            badge.className = 'rounded-xl bg-amber-950/40 border border-amber-500/35 p-3 text-xs text-amber-100';
+            badge.textContent = '⛅ غيوم متفرقة — ممكن تشوف القمر والكواكب اللامعة بين الغيوم.';
+          } else {
+            badge.className = 'rounded-xl bg-slate-900/90 border border-slate-700 p-3 text-xs text-slate-300';
+            badge.textContent = '☁️ السماء غائمة أو ماطرة حالياً — الرؤية بالعين المجردة صعبة الآن.';
+          }
+        }
+
+        const hBox = document.getElementById('wx-hourly');
+        if (hBox && Array.isArray(h.time)) {
+          const curIdx = Math.max(0, new Date().getHours());
+          const slice = h.time.slice(curIdx, curIdx + 24);
+          hBox.innerHTML = slice.map((t, k) => {
+            const idx = curIdx + k;
+            const wi = wmoInfo((h.weather_code || [])[idx] ?? 0);
+            const pop = (h.precipitation_probability || [])[idx] ?? 0;
+            return `<div class="shrink-0 w-16 rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-center text-[11px]">
+              <div class="mono text-slate-400">${k === 0 ? 'الآن' : t.slice(11, 16)}</div>
+              <div class="text-lg my-0.5">${wi.icon}</div>
+              <div class="mono font-bold text-white">${Math.round((h.temperature_2m || [])[idx] ?? 0)}°</div>
+              <div class="text-[10px] text-sky-300">${pop > 0 ? pop + '%' : ''}</div>
+            </div>`;
+          }).join('');
+        }
+
+        const dBox = document.getElementById('wx-daily');
+        if (dBox && Array.isArray(d.time)) {
+          const daysAr = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+          dBox.innerHTML = d.time.map((ds, i) => {
+            const dtObj = new Date(ds + 'T12:00:00');
+            const label = i === 0 ? 'اليوم' : i === 1 ? 'بكرة' : daysAr[dtObj.getDay()];
+            const wi = wmoInfo((d.weather_code || [])[i] ?? 0);
+            const pop = (d.precipitation_probability_max || [])[i] ?? 0;
+            return `<div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div class="w-20 font-bold text-white">${label}</div>
+              <div class="flex items-center gap-1.5 flex-1 text-slate-300"><span class="text-base">${wi.icon}</span><span class="truncate">${wi.text}</span></div>
+              <div class="text-[11px] text-sky-300 w-10 text-center">${pop > 0 ? '💧' + pop + '%' : ''}</div>
+              <div class="mono text-right w-20"><strong class="text-amber-300">${Math.round((d.temperature_2m_max || [])[i] ?? 0)}°</strong> <span class="text-slate-500">/ ${Math.round((d.temperature_2m_min || [])[i] ?? 0)}°</span></div>
+            </div>`;
+          }).join('');
+        }
+        window.__wxLoadedFor = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+      } catch (e) {
+        if (badge) badge.textContent = 'تعذّر جلب الطقس حالياً — تأكد من الاتصال بالإنترنت وحاول مرة ثانية.';
+      }
+    }
+
     function bindGeoLabEvents() {
       // Thermal lab
       const mapBridge1 = document.getElementById('loc-analyze-spectral-btn');
       if (mapBridge1) mapBridge1.addEventListener('click', pullCurrentMapToSpectral);
       const mapBridge2 = document.getElementById('spc-pull-map-btn');
       if (mapBridge2) mapBridge2.addEventListener('click', pullCurrentMapToSpectral);
+      const plRef = document.getElementById('pl-refresh-btn');
+      if (plRef) plRef.addEventListener('click', renderPlanetsTab);
+      const wxRef = document.getElementById('wx-refresh-btn');
+      if (wxRef) wxRef.addEventListener('click', () => { window.__wxLoadedFor = null; fetchWeatherTab(); });
       const fb = document.getElementById('thm-fetch-btn');
       if (fb) fb.addEventListener('click', fetchThermalLab);
       const sb = document.getElementById('thm-save-point-btn');
