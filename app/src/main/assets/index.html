@@ -47,7 +47,6 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(8px);
     }
 
     .stat-card {
@@ -127,7 +126,7 @@
   <div id="toast-container" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-xs w-[calc(100%-2rem)] pointer-events-none"></div>
 
   <!-- Header -->
-  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-[#050a14]/95 backdrop-blur-md">
+  <header class="sticky top-0 z-40 border-b border-slate-800/90 bg-[#050a14]">
     <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
@@ -2619,15 +2618,25 @@
       const dt = Math.min(120, nowMs - state.lastFrameMs);
       state.lastFrameMs = nowMs;
       if (state.simPlaying) state.simTimeMs += dt * state.simSpeed;
-      // Pause heavy redraws on tabs that don't need 60fps animation
-      const interval = (state.activeTab === 'tracker') ? 260 : (state.activeTab === 'comms' || state.activeTab === 'catalog' ? 800 : 1800);
-      if (nowMs - __lastUiDrawMs >= interval) {
-        __lastUiDrawMs = nowMs;
-        updateFrame(false);
-      }
-      if (nowMs - __lastPassTickMs >= 5000) {
-        __lastPassTickMs = nowMs;
-        refreshPassPredictions(false);
+      // Smoothness boost: pause heavy SGP4 / DOM work on tabs that don't display live orbits
+      const isSatTab = ['tracker', 'comms', 'catalog', 'specs'].includes(state.activeTab);
+      if (isSatTab) {
+        const interval = (state.activeTab === 'tracker') ? 320 : 1000;
+        if (nowMs - __lastUiDrawMs >= interval) {
+          __lastUiDrawMs = nowMs;
+          updateFrame(false);
+        }
+        if (nowMs - __lastPassTickMs >= 6000) {
+          __lastPassTickMs = nowMs;
+          refreshPassPredictions(false);
+        }
+      } else {
+        // Lightweight clock tick only (zero lag while scrolling Weather / Planets / Map / Thermal / Spectral)
+        if (nowMs - __lastUiDrawMs >= 1000) {
+          __lastUiDrawMs = nowMs;
+          const clk = document.getElementById('sim-clock');
+          if (clk) clk.textContent = new Date(state.simTimeMs).toISOString().substr(11, 8) + ' UTC';
+        }
       }
       requestAnimationFrame(tick);
     }
